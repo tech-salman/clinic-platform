@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
+import { Analytics } from '@vercel/analytics/react'
 import { useAuth } from './lib/AuthContext'
 import { useLang, LangToggle } from './lib/i18n'
 import { ThemeToggle } from './lib/theme'
@@ -116,6 +117,7 @@ export default function App() {
         </main>
         <Footer />
       </div>
+      <Analytics />
     </BrowserRouter>
   )
 }
