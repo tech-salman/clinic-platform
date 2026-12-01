@@ -9,10 +9,10 @@ export default function Home() {
   const [doctors, setDoctors] = useState([])
 
   const services = [
-    { title: t('svc.checkup'), desc: t('svc.checkupDesc'), icon: '🩺' },
-    { title: t('svc.online'), desc: t('svc.onlineDesc'), icon: '💻' },
-    { title: t('svc.pharmacy'), desc: t('svc.pharmacyDesc'), icon: '💊' },
-    { title: t('svc.booking'), desc: t('svc.bookingDesc'), icon: '📅' },
+    { title: t('svc.checkup'), desc: t('svc.checkupDesc'), icon: '🩺', link: '/book?type=physical', btn: t('home.book') },
+    { title: t('svc.online'), desc: t('svc.onlineDesc'), icon: '💻', link: '/book?type=online', btn: t('home.book') },
+    { title: t('svc.pharmacy'), desc: t('svc.pharmacyDesc'), icon: '💊', link: '/shop', btn: t('services.open') },
+    { title: t('svc.booking'), desc: t('svc.bookingDesc'), icon: '📅', link: '/book', btn: t('home.book') },
   ]
 
   useEffect(() => {
@@ -64,10 +64,11 @@ export default function Home() {
         <p className="mt-1 text-sm text-slate-500">{t('home.servicesSub')}</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {services.map(s => (
-            <div key={s.title} className="card">
+            <div key={s.title} className="card flex flex-col">
               <span className="text-3xl">{s.icon}</span>
               <h3 className="mt-3 font-bold text-slate-900">{s.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{s.desc}</p>
+              <p className="mt-1.5 flex-1 text-sm leading-relaxed text-slate-500">{s.desc}</p>
+              <Link to={s.link} className="btn-primary mt-4 w-full">{s.btn}</Link>
             </div>
           ))}
         </div>
@@ -105,7 +106,10 @@ export default function Home() {
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-2xl">👨‍⚕️</span>
               <h3 className="mt-3 font-bold text-slate-900">{d.name || 'Doctor'}</h3>
               <p className="mt-1 text-sm leading-relaxed text-slate-500">{d.specialties || 'General Physician'} — {d.bio || '—'}</p>
-              <Link to={`/book?doctor=${d.id}`} className="btn-outline mt-4 w-full">{t('home.book')}</Link>
+              <div className="mt-4 flex gap-2">
+                <Link to={`/doctors/${d.id}`} className="btn-outline flex-1 !px-3 !py-2">{t('services.viewProfile')}</Link>
+                <Link to={`/book?doctor=${d.id}`} className="btn-primary flex-1 !px-3 !py-2">{t('home.book')}</Link>
+              </div>
             </div>
           ))}
         </div>

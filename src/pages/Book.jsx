@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { useLang } from '../lib/i18n'
 
+function todayPKT() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
 export default function Book() {
   const { user } = useAuth()
   const { t } = useLang()
@@ -13,8 +16,8 @@ export default function Book() {
   const [slots, setSlots] = useState([])
   const [branchId, setBranchId] = useState('')
   const [doctorId, setDoctorId] = useState(searchParams.get('doctor') || '')
-  const [date, setDate] = useState('2026-11-27')
-  const [apptType, setApptType] = useState('physical')
+  const [date, setDate] = useState(todayPKT())
+  const [apptType, setApptType] = useState(searchParams.get('type') === 'online' ? 'online' : 'physical')
   const [msg, setMsg] = useState('')
   const [isErr, setIsErr] = useState(false)
 

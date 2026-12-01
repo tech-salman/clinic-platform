@@ -9,6 +9,9 @@ export default function Shop() {
   const [products, setProducts] = useState([])
   const [count, setCount] = useState(0)
   const [msg, setMsg] = useState('')
+  const [cat, setCat] = useState('All')
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState('featured')
 
   useEffect(() => {
     supabase.from('products').select('*').eq('is_active', true)
@@ -22,6 +25,16 @@ export default function Shop() {
     setMsg((p.name || '') + ' — ' + (lang === 'en' ? 'added to cart.' : 'cart mein add ho gaya.'))
   }
 
+  const categories = ['All', ...new Set(products.map(p => p.category || 'General'))]
+  const filtered = (cat === 'All' ? products : products.filter(p => (p.category || 'General') === cat))
+    .filter(p => (p.name || '').toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = [...filtered].sort((a, b) => {
+    if (sort === 'price-asc') return (a.price || 0) - (b.price || 0)
+    if (sort === 'price-desc') return (b.price || 0) - (a.price || 0)
+    if (sort === 'name') return (a.name || '').localeCompare(b.name || '')
+    return 0
+  })
+
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -34,11 +47,30 @@ export default function Shop() {
         </Link>
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {products.length === 0 && (
+      <div className="mt-6 flex flex-wrap gap-2">
+        {categories.map(c => (
+          <button key={c} onClick={() => setCat(c)}
+            className={cat === c ? 'btn-primary !px-3 !py-1.5 !text-xs' : 'btn-outline !px-3 !py-1.5 !text-xs'}>
+            {c}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input className="input min-w-52 flex-1 !w-auto" placeholder={lang === 'en' ? 'Search products…' : 'Product dhoondo…'} value={q} onChange={e => setQ(e.target.value)} />
+        <select className="input !w-auto" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="featured">{lang === 'en' ? 'Featured' : 'Featured'}</option>
+          <option value="price-asc">{lang === 'en' ? 'Price: low to high' : 'Price: kam se zyada'}</option>
+          <option value="price-desc">{lang === 'en' ? 'Price: high to low' : 'Price: zyada se kam'}</option>
+          <option value="name">{lang === 'en' ? 'Name A–Z' : 'Naam A–Z'}</option>
+        </select>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.length === 0 && (
           <p className="card text-sm text-slate-500 sm:col-span-2 lg:col-span-3">{t('shop.noProducts')}</p>
         )}
-        {products.map(p => (
+        {shown.map(p => (
           <div key={p.id} className="card flex flex-col">
             <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-2xl">💊</span>
             {p.slug ? (

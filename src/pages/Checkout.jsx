@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
@@ -20,6 +20,21 @@ export default function Checkout() {
   const [msg, setMsg] = useState('')
   const [isErr, setIsErr] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [prefilled, setPrefilled] = useState(false)
+
+  // Prefill name, phone and delivery address from the user's profile
+  // (Step 27) so a returning patient does not retype them. Only
+  // fills fields the user has not typed into yet.
+  useEffect(() => {
+    if (!user || prefilled) return
+    supabase.from('profiles').select('full_name, phone, address').eq('id', user.id).single().then(({ data }) => {
+      if (!data) return
+      if (data.full_name) setName(n => n || data.full_name)
+      if (data.phone) setPhone(p => p || data.phone)
+      if (data.address) setAddress(a => a || data.address)
+      setPrefilled(true)
+    })
+  }, [user, prefilled])
 
   const total = cartTotal(items)
   const methodObj = PAYMENT_METHODS.find(m => m.id === method) || PAYMENT_METHODS[0]
@@ -35,6 +50,7 @@ export default function Checkout() {
 
     const { data: order, error } = await supabase.from('orders').insert({
       patient_id: user.id, total, status: 'pending_payment',
+      address: address.trim() || null,
     }).select().single()
     if (error) { setMsg(error.message); setIsErr(true); setBusy(false); return }
 

@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from './lib/AuthContext'
-import { useLang, LangToggle } from './lib/i18n'
-import { ThemeToggle } from './lib/theme'
+import { useLang } from './lib/i18n'
+import { useTheme } from './lib/theme'
 import Home from './pages/Home'
 import Book from './pages/Book'
 import Shop from './pages/Shop'
@@ -14,10 +15,40 @@ import ProductDetail from './pages/ProductDetail'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import OrderTracking from './pages/OrderTracking'
+import About from './pages/About'
+import Services from './pages/Services'
+import DoctorProfile from './pages/DoctorProfile'
+
+// Staff roles see the Dashboard link (their role dashboards live at /admin).
+// Patients never see it.
+const STAFF_ROLES = ['admin', 'doctor', 'receptionist', 'store_manager']
+const ROLE_BADGE_LABELS = { admin: 'Admin', doctor: 'Doctor', receptionist: 'Receptionist', store_manager: 'Store Manager' }
 
 function Navbar() {
   const { user, role, signOut } = useAuth()
-  const { t } = useLang()
+  const { lang, toggleLang, t } = useLang()
+  const { theme, toggleTheme } = useTheme()
+  const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  // Logout always leaves the protected page: without this, a user who
+  // logs out while on /admin stays on a page they may no longer open.
+  async function handleLogout() {
+    await signOut()
+    setMenuOpen(false)
+    navigate('/')
+  }
+  function closeMenu() {
+    setMenuOpen(false)
+  }
+  // Escape closes the hamburger menu. Listener exists only while it is open.
+  useEffect(() => {
+    if (!menuOpen) return
+    function onKey(e) {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   const linkCls = ({ isActive }) =>
     `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'}`
 
@@ -33,25 +64,102 @@ function Navbar() {
         </Link>
         <nav className="flex flex-wrap items-center gap-1">
           <NavLink to="/" end className={linkCls}>{t('nav.home')}</NavLink>
-          <NavLink to="/book" className={linkCls}>{t('nav.book')}</NavLink>
+          <NavLink to="/about" className={linkCls}>{t('nav.about')}</NavLink>
+          <NavLink to="/services" className={linkCls}>{t('nav.services')}</NavLink>
           <NavLink to="/shop" className={linkCls}>{t('nav.shop')}</NavLink>
           <NavLink to="/blog" className={linkCls}>Blog</NavLink>
           <NavLink to="/cart" className={linkCls}>{t('shop.cart')}</NavLink>
           <NavLink to="/account" className={linkCls}>{t('nav.account')}</NavLink>
-          {role === 'admin' && <NavLink to="/admin" className={linkCls}>{t('nav.admin')}</NavLink>}
+          {STAFF_ROLES.includes(role) && <NavLink to="/admin" className={linkCls}>{role === 'admin' ? t('nav.admin') : 'Dashboard'}</NavLink>}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <LangToggle />
-          <ThemeToggle />
           {user ? (
             <>
               <span className="hidden max-w-44 truncate text-sm text-slate-600 sm:block">{user.email}</span>
-              <button onClick={signOut} className="btn-outline !px-4 !py-2">{t('nav.logout')}</button>
+              {STAFF_ROLES.includes(role) && (
+                <Link to="/admin" title="Open your dashboard" className="hidden rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-100 sm:block">
+                  {ROLE_BADGE_LABELS[role] || role}
+                </Link>
+              )}
             </>
           ) : (
             <Link to="/login" className="btn-outline !px-4 !py-2">{t('nav.login')}</Link>
           )}
           <Link to="/book" className="btn-primary !px-4 !py-2">{t('nav.bookNow')}</Link>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              className="relative z-50 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {menuOpen ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              )}
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={closeMenu} aria-hidden="true" />
+                <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                    {user ? (
+                      <>
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{user.email}</p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {STAFF_ROLES.includes(role) ? (ROLE_BADGE_LABELS[role] || role) : 'Patient'}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Guest</p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Not signed in</p>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { toggleLang(); closeMenu() }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span>Language</span>
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{lang === 'ru' ? 'Roman Urdu' : 'English'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { toggleTheme(); closeMenu() }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span>Theme</span>
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{theme === 'dark' ? 'Dark' : 'Light'}</span>
+                  </button>
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center justify-between border-t border-slate-100 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 dark:border-slate-800 dark:hover:bg-red-950/40"
+                    >
+                      <span>{t('nav.logout')}</span>
+                    </button>
+                  ) : (
+                    <Link
+                      to="/login"
+                      onClick={closeMenu}
+                      className="flex w-full items-center justify-between border-t border-slate-100 px-4 py-2.5 text-sm font-medium text-teal-700 transition hover:bg-teal-50 dark:border-slate-800 dark:hover:bg-teal-950/40"
+                    >
+                      <span>{t('nav.login')}</span>
+                    </Link>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </header>
@@ -70,6 +178,8 @@ function Footer() {
         <div>
           <p className="text-sm font-semibold text-slate-900">{t('footer.quick')}</p>
           <ul className="mt-3 space-y-2 text-sm text-slate-600">
+            <li><Link className="hover:text-teal-700" to="/about">{t('nav.about')}</Link></li>
+            <li><Link className="hover:text-teal-700" to="/services">{t('nav.services')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/book">{t('nav.book')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/shop">{t('shop.title')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/blog">Blog</Link></li>
@@ -81,7 +191,7 @@ function Footer() {
           <p className="text-sm font-semibold text-slate-900">{t('footer.contact')}</p>
           <p className="mt-3 text-sm text-slate-600">{t('footer.phone')}</p>
           <p className="mt-1 text-sm text-slate-600">{t('footer.address')}</p>
-          <a href="https://wa.me/923000000000" target="_blank" rel="noreferrer" className="btn-primary mt-4 !bg-emerald-600 hover:!bg-emerald-700">
+          <a href="https://wa.me/923001234567" target="_blank" rel="noreferrer" className="btn-primary mt-4 !bg-emerald-600 hover:!bg-emerald-700">
             {t('footer.whatsapp')}
           </a>
         </div>
@@ -101,6 +211,9 @@ export default function App() {
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/services" element={<Services />} />
+            <Route path="/doctors/:id" element={<DoctorProfile />} />
             <Route path="/book" element={<Book />} />
             <Route path="/shop" element={<Shop />} />
             <Route path="/shop/:slug" element={<ProductDetail />} />
