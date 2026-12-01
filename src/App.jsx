@@ -1,10 +1,6 @@
-<<<<<<< HEAD
 import { useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate } from 'react-router-dom'
-=======
-import { BrowserRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
->>>>>>> e4f666e1f8650dd3cd3bc2c76c6d964f2a89af12
 import { useAuth } from './lib/AuthContext'
 import { useLang } from './lib/i18n'
 import { useTheme } from './lib/theme'
