@@ -198,6 +198,11 @@ export default function Account() {
   }
 
   async function cancelAppt(a) {
+    // Step 38e (U-3): confirm first, like reschedule and every admin delete.
+    const ok = window.confirm(lang === 'en'
+      ? `Cancel this appointment on ${a.appointment_date}?`
+      : `Ye appointment ${a.appointment_date} wali cancel kar dein?`)
+    if (!ok) return
     await supabase.from('appointments').update({ status: 'cancelled' }).eq('id', a.id)
     if (a.slot_id) await supabase.from('slots').update({ is_booked: false }).eq('id', a.slot_id)
     setMsg(t('acc.cancelledMsg'))
@@ -255,6 +260,24 @@ export default function Account() {
     setReschedSlots([])
     setMsg(lang === 'en' ? 'Appointment rescheduled.' : 'Appointment reschedule ho gaya.')
     load()
+  }
+
+  // Step 38e (U-5): medicines list for record cards — same shape as the admin
+  // DetailModal record view: array of {name, dose, duration}. Old records with
+  // no medicines array return null and keep showing their content text as now.
+  function renderMeds(r) {
+    const meds = Array.isArray(r.medicines) ? r.medicines.filter(m => m && (m.name || '').trim()) : []
+    if (!meds.length) return null
+    return (
+      <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+        {meds.map((m, i) => (
+          <p key={i} className="text-sm text-slate-600">
+            {i + 1}. {m.name}
+            {[m.dose, m.duration].filter(Boolean).join(' · ') ? ` — ${[m.dose, m.duration].filter(Boolean).join(' · ')}` : ''}
+          </p>
+        ))}
+      </div>
+    )
   }
 
   if (!user) return (
@@ -323,7 +346,9 @@ export default function Account() {
       <div className="card mt-6 !py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-semibold text-slate-900">{profile?.full_name || user.email}</p>
+            {/* Step 38e (N-8b): name only — the email fallback duplicated the email
+                line under the H1 (email already shows there and in My Profile). */}
+            <p className="font-semibold text-slate-900">{profile?.full_name || (lang === 'en' ? 'No name yet' : 'Naam abhi nahi hai')}</p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-500">
               <span className="badge-green">{ROLE_LABELS[role] || 'Patient'}</span>
               {branchLabel && <span>{lang === 'en' ? 'Branch' : 'Branch'}: {branchLabel}</span>}
@@ -338,10 +363,10 @@ export default function Account() {
       {/* ================= Patient — the original view, unchanged ================= */}
       {role === 'patient' && (
         <>
-          <div className="mt-6 grid grid-cols-3 gap-4">
-            <div className="card !p-4"><p className="text-2xl font-bold text-teal-700">{booked}</p><p className="text-sm text-slate-500">{t('acc.upcoming')}</p></div>
-            <div className="card !p-4"><p className="text-2xl font-bold text-slate-900">{appts.length}</p><p className="text-sm text-slate-500">{t('acc.totalAppts')}</p></div>
-            <div className="card !p-4"><p className="text-2xl font-bold text-slate-900">{orders.length}</p><p className="text-sm text-slate-500">{t('acc.orders')}</p></div>
+          <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-4">
+            <div className="card !p-4"><p className="text-xl font-bold text-teal-700 sm:text-2xl">{booked}</p><p className="text-xs text-slate-500 sm:text-sm">{t('acc.upcoming')}</p></div>
+            <div className="card !p-4"><p className="text-xl font-bold text-slate-900 sm:text-2xl">{appts.length}</p><p className="text-xs text-slate-500 sm:text-sm">{t('acc.totalAppts')}</p></div>
+            <div className="card !p-4"><p className="text-xl font-bold text-slate-900 sm:text-2xl">{orders.length}</p><p className="text-xs text-slate-500 sm:text-sm">{t('acc.orders')}</p></div>
           </div>
 
           {profileSection}
@@ -371,6 +396,10 @@ export default function Account() {
                     {a.status === 'booked' && <button onClick={() => cancelAppt(a)} className="btn-danger">{t('common.cancel')}</button>}
                   </div>
                 </div>
+                {/* Step 38e (N-8a): booked online, no link yet — say where it will appear. */}
+                {a.status === 'booked' && a.type === 'online' && !a.meeting_link && (
+                  <p className="mt-2 text-xs text-slate-400">{lang === 'en' ? 'Meeting link will appear here after the clinic adds it.' : 'Meeting link clinic ke add karne ke baad yahan nazar aayega.'}</p>
+                )}
                 {reschedId === a.id && (
                   <div className="mt-4 border-t border-slate-100 pt-4">
                     <label className="label">{lang === 'en' ? 'New date' : 'Nayi date'}</label>
@@ -422,6 +451,7 @@ export default function Account() {
                   <span className={r.type === 'prescription' ? 'badge-green' : 'badge-amber'}>{r.type}</span>
                 </div>
                 {r.content && <p className="mt-2 text-sm leading-relaxed text-slate-600">{r.content}</p>}
+                {renderMeds(r)}
                 <p className="mt-2 text-xs text-slate-400">{(r.created_at || '').slice(0, 10)}</p>
                 {r.file_url && <a href={r.file_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-teal-700 hover:underline">{lang === 'en' ? 'Download file' : 'File download karein'}</a>}
               </div>
@@ -449,7 +479,7 @@ export default function Account() {
           {notifications.length === 0 && <p className="card mt-3 text-sm text-slate-500">{lang === 'en' ? 'No notifications yet.' : 'Abhi koi notification nahi hai.'}</p>}
           <div className="mt-3 space-y-3">
             {notifications.map(n => (
-              <div key={n.id} onClick={() => markRead(n)} className="card cursor-pointer !py-4">
+              <div key={n.id} onClick={() => markRead(n)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); markRead(n) } }} tabIndex={0} role="button" className="card cursor-pointer !py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className={`text-sm ${n.is_read ? 'text-slate-600' : 'font-bold text-slate-900'}`}>{n.title}</p>
                   {!n.is_read && <span className="badge-green">New</span>}
@@ -491,6 +521,10 @@ export default function Account() {
                         )}
                       </div>
                     </div>
+                    {/* Step 38e (N-8a): booked online, no link yet — say where it will appear. */}
+                    {a.status === 'booked' && a.type === 'online' && !a.meeting_link && (
+                      <p className="mt-2 text-xs text-slate-400">{lang === 'en' ? 'Meeting link will appear here after the clinic adds it.' : 'Meeting link clinic ke add karne ke baad yahan nazar aayega.'}</p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -505,6 +539,7 @@ export default function Account() {
                       <span className={r.type === 'prescription' ? 'badge-green' : 'badge-amber'}>{r.type}</span>
                     </div>
                     {r.content && <p className="mt-2 text-sm leading-relaxed text-slate-600">{r.content}</p>}
+                    {renderMeds(r)}
                     <p className="mt-2 text-xs text-slate-400">{patientNames[r.patient_id]?.full_name || ''}{(r.created_at || '') ? ` · ${(r.created_at || '').slice(0, 10)}` : ''}</p>
                     {r.file_url && <a href={r.file_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-teal-700 hover:underline">{lang === 'en' ? 'Download file' : 'File download karein'}</a>}
                   </div>

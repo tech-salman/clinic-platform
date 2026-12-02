@@ -103,8 +103,8 @@ export default function Checkout() {
         <div className="mt-3 space-y-2">
           {items.map(i => (
             <div key={i.id} className="flex justify-between gap-2 text-sm">
-              <span className="text-slate-700">{i.name} × {i.qty}</span>
-              <span className="font-semibold">Rs. {Number(i.price) * i.qty}</span>
+              <span className="min-w-0 truncate text-slate-700">{i.name} × {i.qty}</span>
+              <span className="shrink-0 font-semibold">Rs. {Number(i.price) * i.qty}</span>
             </div>
           ))}
         </div>

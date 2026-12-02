@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { useAuth } from './lib/AuthContext'
 import { useLang } from './lib/i18n'
 import { useTheme } from './lib/theme'
+import { cartCount } from './lib/cart'
 import Home from './pages/Home'
 import Book from './pages/Book'
 import Shop from './pages/Shop'
@@ -30,7 +31,15 @@ function Navbar() {
   const { lang, toggleLang, t } = useLang()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
+  const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
+  // Cart badge count (Step 38c, N-3): read from the same localStorage cart
+  // Cart.jsx uses (lib/cart, key 'clinic-cart'). Re-read on every route
+  // change so the badge updates when the user navigates after adding from
+  // Shop / ProductDetail. No context or storage listener — the toast on the
+  // Shop page gives the immediate feedback; the badge is the persistent one.
+  const [cartN, setCartN] = useState(() => cartCount())
+  useEffect(() => { setCartN(cartCount()) }, [location.pathname])
   // Logout always leaves the protected page: without this, a user who
   // logs out while on /admin stays on a page they may no longer open.
   async function handleLogout() {
@@ -51,32 +60,37 @@ function Navbar() {
     return () => window.removeEventListener('keydown', onKey)
   }, [menuOpen])
   const linkCls = ({ isActive }) =>
-    `rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'}`
+    `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'}`
+  // Mobile menu links: same 8 destinations as the desktop <nav>, shown
+  // only below lg (the desktop nav is hidden lg:flex). Full-width rows
+  // matching the other menu rows (Language / Theme / Logout).
+  const mobileLinkCls = ({ isActive }) =>
+    `block w-full px-4 py-2.5 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'}`
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-        <Link to="/" className="flex items-center gap-2.5">
+      <div className="mx-auto flex max-w-7xl items-center gap-x-4 px-4 py-3 sm:px-6">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-xl font-bold text-white">+</span>
-          <span className="leading-tight">
+          <span className="whitespace-nowrap leading-tight">
             <span className="block text-base font-bold text-slate-900">Sehat Clinic</span>
             <span className="block text-xs text-slate-500">{t('nav.tagline')}</span>
           </span>
         </Link>
-        <nav className="flex flex-wrap items-center gap-1">
+        <nav className="hidden items-center gap-1 lg:flex">
           <NavLink to="/" end className={linkCls}>{t('nav.home')}</NavLink>
           <NavLink to="/about" className={linkCls}>{t('nav.about')}</NavLink>
           <NavLink to="/services" className={linkCls}>{t('nav.services')}</NavLink>
           <NavLink to="/shop" className={linkCls}>{t('nav.shop')}</NavLink>
           <NavLink to="/blog" className={linkCls}>Blog</NavLink>
-          <NavLink to="/cart" className={linkCls}>{t('shop.cart')}</NavLink>
+          <NavLink to="/cart" className={linkCls}>{t('shop.cart')}{cartN > 0 && <span className="ml-1.5 rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold text-white">{cartN}</span>}</NavLink>
           <NavLink to="/account" className={linkCls}>{t('nav.account')}</NavLink>
           {STAFF_ROLES.includes(role) && <NavLink to="/admin" className={linkCls}>{role === 'admin' ? t('nav.admin') : 'Dashboard'}</NavLink>}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {user ? (
             <>
-              <span className="hidden max-w-44 truncate text-sm text-slate-600 sm:block">{user.email}</span>
+              <span className="hidden max-w-44 truncate text-sm text-slate-600 xl:block">{user.email}</span>
               {STAFF_ROLES.includes(role) && (
                 <Link to="/admin" title="Open your dashboard" className="hidden rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-100 sm:block">
                   {ROLE_BADGE_LABELS[role] || role}
@@ -86,14 +100,14 @@ function Navbar() {
           ) : (
             <Link to="/login" className="btn-outline !px-4 !py-2">{t('nav.login')}</Link>
           )}
-          <Link to="/book" className="btn-primary !px-4 !py-2">{t('nav.bookNow')}</Link>
+          <Link to="/book" className="btn-primary shrink-0 whitespace-nowrap !px-4 !py-2">{t('nav.bookNow')}</Link>
           <div className="relative">
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
-              className="relative z-50 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="relative z-50 rounded-lg border border-slate-200 bg-white p-2.5 text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {menuOpen ? (
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -109,6 +123,16 @@ function Navbar() {
               <>
                 <div className="fixed inset-0 z-40" onClick={closeMenu} aria-hidden="true" />
                 <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 py-1 lg:hidden dark:border-slate-800">
+                    <NavLink to="/" end onClick={closeMenu} className={mobileLinkCls}>{t('nav.home')}</NavLink>
+                    <NavLink to="/about" onClick={closeMenu} className={mobileLinkCls}>{t('nav.about')}</NavLink>
+                    <NavLink to="/services" onClick={closeMenu} className={mobileLinkCls}>{t('nav.services')}</NavLink>
+                    <NavLink to="/shop" onClick={closeMenu} className={mobileLinkCls}>{t('nav.shop')}</NavLink>
+                    <NavLink to="/blog" onClick={closeMenu} className={mobileLinkCls}>Blog</NavLink>
+                    <NavLink to="/cart" onClick={closeMenu} className={mobileLinkCls}>{t('shop.cart')}{cartN > 0 && <span className="ml-1.5 rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold text-white">{cartN}</span>}</NavLink>
+                    <NavLink to="/account" onClick={closeMenu} className={mobileLinkCls}>{t('nav.account')}</NavLink>
+                    {STAFF_ROLES.includes(role) && <NavLink to="/admin" onClick={closeMenu} className={mobileLinkCls}>{role === 'admin' ? t('nav.admin') : 'Dashboard'}</NavLink>}
+                  </div>
                   <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
                     {user ? (
                       <>
@@ -171,7 +195,7 @@ function Footer() {
   const { t } = useLang()
   return (
     <footer className="mt-16 border-t border-slate-200 bg-white">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 min-[480px]:grid-cols-3 sm:px-6">
         <div>
           <p className="text-base font-bold text-slate-900">Sehat Clinic</p>
           <p className="mt-2 text-sm leading-relaxed text-slate-500">{t('footer.about')}</p>

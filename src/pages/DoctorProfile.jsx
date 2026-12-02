@@ -108,7 +108,7 @@ export default function DoctorProfile() {
             {slots.map(s => (
               <div key={s.id} className="rounded-xl border border-slate-200 p-4 text-center">
                 <p className="text-sm font-semibold text-slate-500">{s.slot_date}</p>
-                <p className="mt-1 text-lg font-bold text-slate-900">{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}</p>
+                <p className="mt-1 whitespace-nowrap text-base font-bold text-slate-900 sm:text-lg">{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}</p>
                 <span className="badge-green mt-2">{t('book.available')}</span>
               </div>
             ))}

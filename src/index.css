@@ -12,13 +12,6 @@
   body {
     @apply bg-slate-50 text-slate-800 font-sans antialiased;
   }
-  /* Dark mode base: slate-950 page, slate-100 text. */
-  .dark body {
-    @apply bg-slate-950 text-slate-100;
-  }
-  .dark h1, .dark h2, .dark h3 {
-    @apply text-slate-100;
-  }
 }
 
 @layer components {
@@ -55,44 +48,155 @@
   .msg-err {
     @apply rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700;
   }
-
-  /* ---- Dark-mode overrides (plain CSS so they always win over the light rules) ---- */
-  .dark .card {
-    background-color: #1e293b; /* slate-800 */
-    border-color: #334155; /* slate-700 */
-    color: #f1f5f9;
-  }
-  .dark .input {
-    background-color: #1e293b;
-    border-color: #475569;
-    color: #f1f5f9;
-  }
-  .dark .input::placeholder { color: #94a3b8; }
-  .dark .btn-outline {
-    background-color: #1e293b;
-    border-color: #475569;
-    color: #e2e8f0;
-  }
-  .dark .btn-outline:hover { border-color: #2dd4bf; color: #5eead4; }
-  .dark .label { color: #cbd5e1; }
-  .dark .badge-green { background-color: rgba(16,185,129,.15); color: #6ee7b7; }
-  .dark .badge-amber { background-color: rgba(245,158,11,.15); color: #fcd34d; }
-  .dark .badge-slate { background-color: #334155; color: #cbd5e1; }
-  .dark .msg-ok { background-color: rgba(16,185,129,.15); border-color: rgba(16,185,129,.4); color: #a7f3d0; }
-  .dark .msg-err { background-color: rgba(239,68,68,.15); border-color: rgba(239,68,68,.4); color: #fecaca; }
-  .dark .btn-danger { background-color: rgba(239,68,68,.12); border-color: rgba(239,68,68,.35); color: #fca5a5; }
-  /* Header / footer in dark mode. */
-  .dark header { background-color: rgba(2,6,23,.95); border-color: #1e293b; }
-  .dark footer { background-color: #0f172a; border-color: #1e293b; }
-  /* Muted text on dark backgrounds. */
-  .dark .text-slate-500 { color: #94a3b8; }
-  .dark .text-slate-600 { color: #cbd5e1; }
-  .dark .text-slate-700 { color: #e2e8f0; }
-  .dark .text-slate-900 { color: #f1f5f9; }
-  .dark .border-slate-100, .dark .border-slate-200 { border-color: #334155; }
-  .dark .bg-slate-50 { background-color: #1e293b; }
-  .dark .bg-white { background-color: #1e293b; }
-  .dark select.input option { background-color: #1e293b; color: #f1f5f9; }
-  /* Native date input icon in dark mode. */
-  .dark input[type="date"] { color-scheme: dark; }
 }
+
+/* ==========================================================================
+   DARK MODE — ONE unlayered block (Step 38g revision).
+   --------------------------------------------------------------------------
+   Root cause (screenshot, 2026-12-02): the old `.dark` overrides lived
+   inside `@layer base` / `@layer components`, and Tailwind v4 declares
+   its layers as `@layer theme, base, components, utilities;` — so a rule
+   in the components layer LOSES to the same-named utility in the
+   utilities layer, no matter its specificity. That is why the navbar
+   email (text-slate-600), the brand name (text-slate-900) and the
+   "Our services" heading (text-slate-900) stayed dark-on-dark.
+   Unlayered author CSS beats ALL layered CSS, so every `.dark` rule now
+   lives here, in plain CSS at the end of the file, outside any @layer.
+   Nothing in this block applies in light mode (every selector is
+   scoped under `.dark`), so light mode is completely untouched.
+   --------------------------------------------------------------------------
+   Values used (Step 38g; greens deepened one step in rev5):
+   slate-100 #f1f5f9 · slate-200 #e2e8f0 · slate-300 #cbd5e1 ·
+   slate-400 #94a3b8 · teal-500 #14b8a6 · amber-400 #fbbf24 ·
+   red-400 #f87171 · slate-800 surface #1e293b · slate-700 #334155 ·
+   slate-600 #475569.
+   ========================================================================== */
+
+/* --- A. Page base (moved out of @layer base) --- */
+.dark body { background-color: #020617; color: #f1f5f9; } /* slate-950 / slate-100 */
+.dark h1, .dark h2, .dark h3 { color: #f1f5f9; } /* slate-100 */
+
+/* --- B. Shared component classes (moved out of @layer components) --- */
+.dark .card {
+  background-color: #1e293b; /* slate-800 */
+  border-color: #334155; /* slate-700 */
+  color: #f1f5f9;
+}
+.dark .input {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: #f1f5f9;
+}
+.dark .input::placeholder { color: #94a3b8; }
+/* Chrome autofill (dark mode only): when Chrome fills a saved login, it
+   repaints the field light with dark text, ignoring background-color.
+   This forces the dark field colour + light text back. */
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark textarea:-webkit-autofill:hover,
+.dark textarea:-webkit-autofill:focus,
+.dark select:-webkit-autofill,
+.dark select:-webkit-autofill:hover,
+.dark select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #1e293b inset;
+  -webkit-text-fill-color: #f1f5f9;
+  caret-color: #f1f5f9;
+  transition: background-color 9999s ease-in-out 0s;
+}
+.dark .btn-outline {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+.dark .btn-outline:hover { border-color: #14b8a6; color: #2dd4bf; }
+.dark .label { color: #cbd5e1; }
+.dark .badge-green { background-color: rgba(16,185,129,.15); color: #34d399; }
+.dark .badge-amber { background-color: rgba(245,158,11,.15); color: #fcd34d; }
+.dark .badge-slate { background-color: #334155; color: #cbd5e1; }
+.dark .msg-ok { background-color: rgba(16,185,129,.15); border-color: rgba(16,185,129,.4); color: #6ee7b7; }
+.dark .msg-err { background-color: rgba(239,68,68,.15); border-color: rgba(239,68,68,.4); color: #fecaca; }
+.dark .btn-danger { background-color: rgba(239,68,68,.12); border-color: rgba(239,68,68,.35); color: #fca5a5; }
+/* Header / footer in dark mode. */
+.dark header { background-color: rgba(2,6,23,.95); border-color: #1e293b; }
+.dark footer { background-color: #0f172a; border-color: #1e293b; }
+.dark select.input option { background-color: #1e293b; color: #f1f5f9; }
+/* Native date input icon in dark mode. */
+.dark input[type="date"] { color-scheme: dark; }
+/* Checkboxes — Admin.jsx uses bare <input type="checkbox"> with no
+   classes, so the browser painted them with its own defaults: a BLUE
+   check when ticked and a white empty box in dark mode. accent-color
+   makes the tick teal (site colour) in both modes, and color-scheme:
+   dark tells the browser to draw the unchecked box dark with a light
+   border in dark mode. */
+input[type="checkbox"] { accent-color: #0f766e; } /* teal-700 */
+.dark { color-scheme: dark; }
+
+/* --- C. Text utilities — every slate/teal/amber/red text class the site
+   uses, so no text can stay dark-on-dark (moved from @layer components
+   + Step 38g + new). --- */
+/* Navbar email (text-slate-600) + brand name (text-slate-900) + section
+   headings (text-slate-900) + DetailModal values (text-slate-800) —
+   these are the exact classes from the screenshot. */
+.dark .text-slate-900 { color: #f1f5f9; } /* slate-100 */
+.dark .text-slate-800 { color: #f1f5f9; } /* slate-100 */
+.dark .text-slate-700 { color: #e2e8f0; } /* slate-200 */
+.dark .text-slate-600 { color: #cbd5e1; } /* slate-300 */
+.dark .text-slate-500 { color: #94a3b8; } /* slate-400 */
+.dark .text-slate-400 { color: #94a3b8; } /* slate-400 — same value, listed so every slate text class used has an explicit dark mapping */
+/* Teal links / prices / "Book →" — were ~2.2:1 on dark cards. */
+.dark .text-teal-700 { color: #14b8a6; } /* teal-500 — deepened from teal-400, rev5 */
+.dark .text-teal-600 { color: #14b8a6; } /* teal-500 — deepened from teal-400, rev5 */
+/* Hero "Book Appointment →" button + Book success line: the button/card
+   turns dark in dark mode, so its dark-teal text must turn light too. */
+.dark .text-teal-800 { color: #14b8a6; } /* teal-500 — deepened from teal-400, rev5 */
+/* Amber values (Pending Payments / Low Stock) were weak on dark. */
+.dark .text-amber-600 { color: #fbbf24; } /* amber-400 */
+/* Logout button + admin inventory +/- amounts. */
+.dark .text-red-600 { color: #f87171; } /* red-400 */
+
+/* --- D. Background / border / divider utilities --- */
+/* Teal icon tiles (service icons, KPI chips, role badge) — keep the teal
+   tint, darken the tile. */
+.dark .bg-teal-50 { background-color: rgba(13, 148, 136, .18); }
+/* Mono chips (DetailModal UUIDs, order fallback) + toast close hover. */
+.dark .bg-slate-100 { background-color: #334155; } /* slate-700 */
+/* OrderTracking inactive stepper circles. */
+.dark .bg-slate-200 { background-color: #475569; } /* slate-600 */
+.dark .bg-slate-50 { background-color: #1e293b; } /* slate-800 */
+.dark .bg-white { background-color: #1e293b; } /* slate-800 */
+/* Hero "3 steps" card: `!bg-white/95` is !important, and the plain
+   `.dark .bg-white` rule only matches exact `bg-white`. Two things about
+   the `!` (important) classes:
+   (a) the `!` is part of the class name in the DOM, so the selector must
+   escape it: `.dark .\!bg-white\/95` — the old `.dark .bg-white\/95`
+   (no `!`) matched nothing;
+   (b) for !important declarations the cascade-layer order is REVERSED —
+   a layered !important beats an unlayered !important — so this override
+   must live INSIDE @layer utilities, not in the unlayered block above. */
+@layer utilities {
+  .dark .\!bg-white\/95 { background-color: #1e293b !important; } /* slate-800 */
+  .dark .\!bg-slate-50 { background-color: #1e293b !important; } /* slate-800 — same bug class: Admin.jsx locked-branch/doctor fields use `!bg-slate-50` on .input */
+}
+/* CTA bands (Home / Services / About) sat on the slate-950 page and
+   vanished in dark mode — lift the band so the section boundary returns. */
+.dark .bg-slate-900 { background-color: #1e293b; } /* slate-800 */
+/* Borders + modal row dividers. */
+.dark .border-slate-100, .dark .border-slate-200 { border-color: #334155; } /* slate-700 */
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #334155; } /* slate-700 */
+
+/* --- E. Hover utilities without a dark: variant (footer links, nav
+   links, role badge) — the hover colour was dark-on-dark too. --- */
+.dark .hover\:text-teal-700:hover { color: #14b8a6; } /* teal-500 — deepened from teal-400, rev5 */
+.dark .hover\:text-slate-900:hover { color: #f1f5f9; } /* slate-100 */
+.dark .hover\:text-slate-600:hover { color: #cbd5e1; } /* slate-300 */
+.dark .hover\:bg-slate-100:hover { background-color: #334155; } /* slate-700 */
+.dark .hover\:bg-slate-50:hover { background-color: #1e293b; } /* slate-800 */
+.dark .hover\:bg-teal-50:hover { background-color: rgba(13, 148, 136, .18); }
+.dark .hover\:bg-teal-100:hover { background-color: rgba(13, 148, 136, .25); }
+
+/* --- F. SVG fills (Admin donut centre) — `fill` is not remapped by
+   the text-colour rules, so the number was near-black on dark. --- */
+.dark .fill-slate-900 { fill: #f1f5f9; } /* slate-100 */
+.dark .fill-slate-400 { fill: #94a3b8; } /* slate-400 */

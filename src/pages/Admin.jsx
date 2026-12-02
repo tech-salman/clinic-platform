@@ -40,23 +40,87 @@ const ROLE_TABS = {
   receptionist: ['dashboard', 'appointments', 'users', 'doctors', 'branches', 'slots', 'schedules'],
   store_manager: ['dashboard', 'products', 'inventory', 'orders', 'payments'],
 }
-const ROLE_TITLES = {
-  admin: null, // uses t('admin.title') as before
-  doctor: 'Doctor Dashboard',
-  receptionist: 'Receptionist Dashboard',
-  store_manager: 'Store Manager Dashboard',
-}
+// Step 38i: role dashboard titles now come from i18n keys
+// (admin.title / admin.titleDoctor / admin.titleReceptionist / admin.titleStoreManager).
 const DEFAULT_TAB = {
   admin: 'dashboard',
   doctor: 'appointments',
   receptionist: 'appointments',
   store_manager: 'orders',
 }
+// ---- Step 38h: human labels for raw database values (U-11) ----
+// ONE source of truth for every status / method / role shown in the UI.
+// Only the DISPLAYED label changes — the values sent to Supabase stay raw.
+// Unknown values fall back to a title-cased version, never blank.
+const STATUS_LABELS = {
+  pending_payment: 'Pending Payment', pending: 'Pending', paid: 'Paid',
+  packed: 'Packed', shipped: 'Shipped', delivered: 'Delivered',
+  cancelled: 'Cancelled', booked: 'Booked', completed: 'Completed',
+  rescheduled: 'Rescheduled', verified: 'Verified', unpaid: 'Unpaid',
+  prescription: 'Prescription', report: 'Report',
+  patient: 'Patient', doctor: 'Doctor', receptionist: 'Receptionist',
+  store_manager: 'Store Manager', admin: 'Admin',
+}
+function formatStatus(value) {
+  if (value == null || value === '') return '—'
+  const s = String(value)
+  if (STATUS_LABELS[s]) return STATUS_LABELS[s]
+  return s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+}
+const METHOD_LABELS = {
+  jazzcash: 'JazzCash', easypaisa: 'Easypaisa',
+  bank_transfer: 'Bank Transfer', cash: 'Cash',
+}
+function formatMethod(value) {
+  if (value == null || value === '') return '—'
+  const s = String(value)
+  if (METHOD_LABELS[s]) return METHOD_LABELS[s]
+  return s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+}
+// Step 38h (N-9): "2026-12" -> "December 2026".
+function formatMonth(ym) {
+  if (!ym) return '—'
+  const d = new Date(ym + '-01T00:00:00')
+  if (Number.isNaN(d.getTime())) return ym
+  return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+}
+
+// ---- Step 38h: KPI icons (N-1) ----
+// Feather-style inline SVGs (same set as Home 38a), 18px to fit the 32px
+// chip. The old letters ("A", "Rs", "!", "P") looked like placeholders.
+const kpiIconProps = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
+const IconCalendar = (
+  <svg {...kpiIconProps}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+)
+const IconCard = (
+  <svg {...kpiIconProps}><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+)
+const IconAlert = (
+  <svg {...kpiIconProps}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+)
+const IconUsers = (
+  <svg {...kpiIconProps}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+)
+const IconPackage = (
+  <svg {...kpiIconProps}><path d="M16.5 9.4L7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+)
+
 
 export default function Admin() {
   const { user, role, loading } = useAuth()
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const [tab, setTab] = useState('dashboard')
+  // Step 37g: tabs hamburger — show/hide all admin tabs, saved per browser.
+  const [tabsOpen, setTabsOpen] = useState(() => {
+    try { return localStorage.getItem('clinic-admin-tabs-open') !== 'false' } catch { return true }
+  })
+  function toggleTabs() {
+    setTabsOpen(prev => {
+      const next = !prev
+      try { localStorage.setItem('clinic-admin-tabs-open', next ? 'true' : 'false') } catch { /* ignore */ }
+      return next
+    })
+  }
   const [msg, setMsg] = useState('')
   const [isErr, setIsErr] = useState(false)
   const [appts, setAppts] = useState([])
@@ -236,7 +300,7 @@ export default function Admin() {
     const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', u.id)
     if (error) { showMsg(error.message, true); return }
     await logAudit('change_role:' + newRole, 'profiles', u.id)
-    showMsg((u.full_name || 'User') + ' — role ' + newRole)
+    showMsg((u.full_name || 'User') + ' — role ' + formatStatus(newRole))
     loadAll()
   }
 
@@ -249,7 +313,33 @@ export default function Admin() {
     loadAll()
   }
 
-  if (loading) return <p className="card text-sm text-slate-500">{t('common.loading')}</p>
+  // Step 38h (N-10): loading skeleton — the header, tab pills and KPI
+  // cards keep their shape while auth loads, instead of one bare text card.
+  if (loading) return (
+    <div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <div className="h-8 w-56 animate-pulse rounded-lg bg-slate-200" />
+        <div className="flex flex-wrap gap-1.5">
+          {[0, 1, 2, 3, 4].map(i => (
+            <div key={i} className="h-7 w-20 animate-pulse rounded-lg bg-slate-200" />
+          ))}
+        </div>
+      </div>
+      <div className="mt-6 grid grid-cols-2 gap-4 min-[480px]:grid-cols-3 xl:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map(i => (
+          <div key={i} className="card !p-4">
+            <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+            <div className="mt-3 h-7 w-16 animate-pulse rounded bg-slate-200" />
+            <div className="mt-2 h-3 w-24 animate-pulse rounded bg-slate-200" />
+          </div>
+        ))}
+      </div>
+      <div className="card mt-4 !p-5">
+        <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+        <div className="mt-3 h-24 animate-pulse rounded bg-slate-200" />
+      </div>
+    </div>
+  )
   // Patients (and logged-out users) still get access denied, as before.
   if (!STAFF_ROLES.includes(role)) {
     return (
@@ -341,18 +431,42 @@ export default function Admin() {
 
   return (
     <div>
-      {/* Step 33: heading + tabs in ONE header row, no wrap — the tabs sit on
-          the right of the heading and WRAP into 2 lines inside that right-hand
-          area. No horizontal scrolling: the scroll container from Step 32 is
-          gone, the tabs just flow into 2 right-aligned lines beside the
-          heading instead of below it. */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 shrink-0">
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{ROLE_TITLES[role] || t('admin.title')}</h1>
-          <p className="mt-1 text-sm text-slate-500">{t('admin.sub')}</p>
+      {/* Step 33: heading + tabs in ONE header row on desktop, no wrap — the
+          tabs sit on the right of the heading and WRAP into 2 lines inside
+          that right-hand area. No horizontal scrolling: the scroll container
+          from Step 32 is gone. Step 37d: below sm the header stacks — the
+          heading is on top and the tabs flow full-width underneath.
+          Step 37e: the side-by-side breakpoint moved from sm to lg — at
+          tablet widths (640–1024px) the tabs squeezed into a tall narrow
+          column beside the heading and left a big empty space under it, so
+          below lg the header still stacks like mobile. Step 37g: a hamburger
+          button sits in the same line as the heading (left of the title) and
+          hides/shows all tabs on PC and mobile — when hidden the content
+          below moves up to fill the space; the choice is saved in
+          localStorage ('clinic-admin-tabs-open'). Step 37g revision: on mobile
+          the hamburger sits on the RIGHT of the title (same line, far right
+          end), on desktop (lg+) it stays on the LEFT as before — done with
+          order classes + justify-between below lg. Step 37g revision 2: the
+          hamburger is MOBILE-ONLY now (lg:hidden on the button) because it
+          looked bad on PC — on desktop the tabs are always visible (the tabs
+          container uses 'hidden ... lg:flex' when closed, so a closed state
+          on mobile never hides the tabs on PC). */}
+      <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 lg:justify-start">
+          <button type="button" onClick={toggleTabs} aria-expanded={tabsOpen} aria-label={tabsOpen ? 'Tabs chhupao' : 'Tabs dikhao'} title={tabsOpen ? 'Tabs chhupao' : 'Tabs dikhao'} className="order-2 shrink-0 rounded-lg border border-slate-200 bg-white p-2.5 text-slate-700 hover:bg-slate-50 lg:order-1 lg:hidden">
+            {tabsOpen ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="5" y1="5" x2="19" y2="19" /><line x1="19" y1="5" x2="5" y2="19" /></svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" /></svg>
+            )}
+          </button>
+          <div className="order-1 min-w-0 lg:order-2">
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{role === 'doctor' ? t('admin.titleDoctor') : role === 'receptionist' ? t('admin.titleReceptionist') : role === 'store_manager' ? t('admin.titleStoreManager') : t('admin.title')}</h1>
+            <p className="mt-1 text-sm text-slate-500">{t('admin.sub')}</p>
+          </div>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-1.5">
+        <div className={tabsOpen ? 'flex min-w-0 flex-1 flex-wrap gap-1.5 lg:justify-end' : 'hidden min-w-0 flex-1 flex-wrap gap-1.5 lg:flex lg:justify-end'}>
           {visibleTabs.map(tb => (
             <button key={tb} onClick={() => setTab(tb)}
               className={tab === tb ? 'btn-primary whitespace-nowrap !px-2.5 !py-1 !text-xs' : 'btn-outline whitespace-nowrap !px-2.5 !py-1 !text-xs'}>
@@ -374,72 +488,72 @@ export default function Admin() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-medium text-slate-500">{todayLabel}</p>
             <div className="flex flex-wrap gap-2">
-              {visibleTabs.includes('appointments') && <button onClick={() => setTab('appointments')} className="btn-primary !px-3 !py-1.5 !text-xs">New Appointment</button>}
-              {visibleTabs.includes('products') && <button onClick={() => setTab('products')} className="btn-outline !px-3 !py-1.5 !text-xs">Add Product</button>}
-              {visibleTabs.includes('reports') && <button onClick={() => setTab('reports')} className="btn-outline !px-3 !py-1.5 !text-xs">View Reports</button>}
+              {visibleTabs.includes('appointments') && <button onClick={() => setTab('appointments')} className="btn-primary !px-3 !py-1.5 !text-xs">{t('admin.quickNewAppt')}</button>}
+              {visibleTabs.includes('products') && <button onClick={() => setTab('products')} className="btn-outline !px-3 !py-1.5 !text-xs">{t('admin.quickAddProduct')}</button>}
+              {visibleTabs.includes('reports') && <button onClick={() => setTab('reports')} className="btn-outline !px-3 !py-1.5 !text-xs">{t('admin.quickViewReports')}</button>}
             </div>
           </div>
 
           {/* KPI row */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 min-[480px]:grid-cols-3 xl:grid-cols-6">
             {showCard.bookings && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Today’s Appointments</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-sm font-bold text-teal-700">A</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.kpiTodayAppts')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700 sm:flex">{IconCalendar}</span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">{todayBookings}</p>
-                <p className="mt-1 text-xs text-slate-500">{todayAppts.length} total · {todayCompleted} completed</p>
+                <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">{todayBookings}</p>
+                <p className="mt-1 text-xs text-slate-500">{todayAppts.length} {t('admin.total')} · {todayCompleted} {t('admin.completed')}</p>
               </div>
             )}
             {showCard.revenue && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Revenue Today</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-sm font-bold text-teal-700">Rs</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.kpiRevToday')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700 sm:flex">{IconCard}</span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">Rs. {revToday.toLocaleString()}</p>
-                <p className="mt-1 text-xs text-slate-500">Paid orders today</p>
+                <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">Rs. {revToday.toLocaleString()}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('admin.paidOrdersToday')}</p>
               </div>
             )}
             {showCard.revenue && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Revenue This Month</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-sm font-bold text-teal-700">Rs</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.kpiRevMonth')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700 sm:flex">{IconCard}</span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">Rs. {revMonth.toLocaleString()}</p>
-                <p className="mt-1 text-xs text-slate-500">Paid orders in {month}</p>
+                <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">Rs. {revMonth.toLocaleString()}</p>
+                <p className="mt-1 text-xs text-slate-500">{lang === 'ru' ? `${formatMonth(month)} ke ${t('admin.paidOrders')}` : `${t('admin.paidOrders')} in ${formatMonth(month)}`}</p>
               </div>
             )}
             {showCard.pending && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Pending Payments</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-sm font-bold text-amber-600">!</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.pending')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 sm:flex">{IconAlert}</span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-amber-600">{pendingOrders}</p>
-                <p className="mt-1 text-xs text-slate-500">Orders awaiting verification</p>
+                <p className="mt-2 text-xl font-bold text-amber-600 sm:text-2xl">{pendingOrders}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('admin.awaitingVerification')}</p>
               </div>
             )}
             {showCard.bookings && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Total Patients</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-sm font-bold text-teal-700">P</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.kpiPatients')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700 sm:flex">{IconUsers}</span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">{totalPatients}</p>
-                <p className="mt-1 text-xs text-slate-500">Registered patient accounts</p>
+                <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">{totalPatients}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('admin.registeredPatients')}</p>
               </div>
             )}
             {showCard.lowStock && (
               <div className="card !p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Low Stock</p>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-sm font-bold text-amber-600">!</span>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.kpiLowStock')}</p>
+                  <span className="hidden h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 sm:flex">{IconPackage}</span>
                 </div>
-                <p className={`mt-2 text-2xl font-bold ${lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900'}`}>{lowStock.length}</p>
-                <p className="mt-1 text-xs text-slate-500">Products at 5 units or less</p>
+                <p className={`mt-2 text-xl font-bold sm:text-2xl ${lowStock.length > 0 ? 'text-amber-600' : 'text-slate-900'}`}>{lowStock.length}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('admin.lowStockSub')}</p>
               </div>
             )}
           </div>
@@ -448,63 +562,75 @@ export default function Admin() {
           <div className="grid gap-4 lg:grid-cols-3">
             {showCard.revenue && (
               <div className="card !p-5">
-                <h2 className="font-bold text-slate-900">Revenue — last 7 days</h2>
-                <p className="mt-0.5 text-xs text-slate-500">Paid orders, Rs. per day</p>
+                <h2 className="font-bold text-slate-900">{t('admin.chartRevenue')}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{t('admin.chartRevSub')}</p>
                 {revByDay.every(v => v === 0) ? (
-                  <p className="mt-6 text-sm text-slate-500">No paid orders in the last 7 days.</p>
+                  <p className="mt-6 text-sm text-slate-500">{t('admin.noPaidOrders7')}</p>
                 ) : (
-                  <div className="mt-4 flex h-40 items-end gap-2">
-                    {last7Days.map((day, i) => (
-                      <div key={day} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day}: Rs. ${revByDay[i].toLocaleString()}`}>
-                        <span className="text-[11px] font-semibold text-slate-500">{revByDay[i] > 0 ? revByDay[i].toLocaleString() : ''}</span>
-                        <div className="w-full max-w-10 rounded-t-md bg-teal-600" style={{ height: `${Math.max((revByDay[i] / maxRev) * 100, revByDay[i] > 0 ? 4 : 0)}%` }} />
-                        <span className="text-[11px] text-slate-400">{dayShort(day)}</span>
-                      </div>
-                    ))}
+                  <div className="mt-4">
+                    <div className="flex h-32 items-end gap-2 border-b-2 border-slate-200 pb-1">
+                      {last7Days.map((day, i) => (
+                        <div key={day} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day}: Rs. ${revByDay[i].toLocaleString()}`}>
+                          <span className="text-[11px] font-semibold text-slate-500">{revByDay[i] > 0 ? revByDay[i].toLocaleString() : ''}</span>
+                          <div className="w-full max-w-10 rounded-t-md bg-teal-600" style={{ height: `${Math.max((revByDay[i] / maxRev) * 100, revByDay[i] > 0 ? 4 : 0)}%` }} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 flex gap-2">
+                      {last7Days.map((day) => (
+                        <span key={day} className="flex-1 text-center text-[11px] text-slate-400">{dayShort(day)}</span>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
             )}
             {(showCard.bookings || showCard.recentAppts) && (
               <div className="card !p-5">
-                <h2 className="font-bold text-slate-900">Appointments — last 7 days</h2>
-                <p className="mt-0.5 text-xs text-slate-500">{appt7Booked} booked · {appt7Completed} completed · {appt7Cancelled} cancelled</p>
+                <h2 className="font-bold text-slate-900">{t('admin.chartAppts')}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{appt7Booked} {t('admin.booked')} · {appt7Completed} {t('admin.completed')} · {appt7Cancelled} {t('admin.cancelled')}</p>
                 {apptByDay.every(v => v === 0) ? (
-                  <p className="mt-6 text-sm text-slate-500">No appointments in the last 7 days.</p>
+                  <p className="mt-6 text-sm text-slate-500">{t('admin.noAppts7')}</p>
                 ) : (
-                  <div className="mt-4 flex h-40 items-end gap-2">
-                    {last7Days.map((day, i) => (
-                      <div key={day} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day}: ${apptByDay[i]} appointment(s)`}>
-                        <span className="text-[11px] font-semibold text-slate-500">{apptByDay[i] > 0 ? apptByDay[i] : ''}</span>
-                        <div className="w-full max-w-10 rounded-t-md bg-teal-600" style={{ height: `${Math.max((apptByDay[i] / maxAppt) * 100, apptByDay[i] > 0 ? 4 : 0)}%` }} />
-                        <span className="text-[11px] text-slate-400">{dayShort(day)}</span>
-                      </div>
-                    ))}
+                  <div className="mt-4">
+                    <div className="flex h-32 items-end gap-2 border-b-2 border-slate-200 pb-1">
+                      {last7Days.map((day, i) => (
+                        <div key={day} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day}: ${apptByDay[i]} appointment(s)`}>
+                          <span className="text-[11px] font-semibold text-slate-500">{apptByDay[i] > 0 ? apptByDay[i] : ''}</span>
+                          <div className="w-full max-w-10 rounded-t-md bg-teal-600" style={{ height: `${Math.max((apptByDay[i] / maxAppt) * 100, apptByDay[i] > 0 ? 4 : 0)}%` }} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 flex gap-2">
+                      {last7Days.map((day) => (
+                        <span key={day} className="flex-1 text-center text-[11px] text-slate-400">{dayShort(day)}</span>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
             )}
             {showCard.orders && (
               <div className="card !p-5">
-                <h2 className="font-bold text-slate-900">Orders by status</h2>
-                <p className="mt-0.5 text-xs text-slate-500">{totalScopedOrders} orders in total</p>
+                <h2 className="font-bold text-slate-900">{t('admin.ordersByStatus')}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{totalScopedOrders} {t('admin.ordersTotal')}</p>
                 {ordersByStatus.length === 0 ? (
-                  <p className="mt-6 text-sm text-slate-500">No orders yet.</p>
+                  <p className="mt-6 text-sm text-slate-500">{t('admin.noOrdersYet')}</p>
                 ) : (
-                  <div className="mt-4 flex items-center gap-5">
+                  <div className="mt-4 flex flex-wrap items-center gap-5">
                     <svg width="140" height="140" viewBox="0 0 140 140" className="shrink-0 -rotate-90">
                       <circle cx="70" cy="70" r={DONUT_R} fill="none" stroke="#f1f5f9" strokeWidth="18" />
                       {donutSegments.map(seg => (
                         <circle key={seg.status} cx="70" cy="70" r={DONUT_R} fill="none" stroke={STATUS_COLORS[seg.status] || '#94a3b8'} strokeWidth="18" strokeDasharray={seg.dash} strokeDashoffset={seg.offset} />
                       ))}
                       <text x="70" y="66" textAnchor="middle" transform="rotate(90 70 70)" className="fill-slate-900" fontSize="20" fontWeight="700">{totalScopedOrders}</text>
-                      <text x="70" y="84" textAnchor="middle" transform="rotate(90 70 70)" className="fill-slate-400" fontSize="11">orders</text>
+                      <text x="70" y="84" textAnchor="middle" transform="rotate(90 70 70)" className="fill-slate-400" fontSize="11">{t('admin.orders')}</text>
                     </svg>
-                    <ul className="space-y-1.5 text-sm">
+                    <ul className="min-w-0 flex-1 space-y-1.5 text-sm">
                       {ordersByStatus.map(x => (
                         <li key={x.status} className="flex items-center gap-2 text-slate-700">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: STATUS_COLORS[x.status] || '#94a3b8' }} />
-                          <span className="capitalize">{x.status.replace('_', ' ')}</span>
+                          <span>{formatStatus(x.status)}</span>
                           <span className="ml-auto font-semibold text-slate-900">{x.count}</span>
                         </li>
                       ))}
@@ -520,11 +646,11 @@ export default function Admin() {
             {(showCard.bookings || showCard.recentAppts) && (
               <div className="card !p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-bold text-slate-900">Today’s appointments</h2>
-                  {visibleTabs.includes('appointments') && <button onClick={() => setTab('appointments')} className="btn-outline !px-3 !py-1.5 !text-xs">View all</button>}
+                  <h2 className="font-bold text-slate-900">{t('admin.todayAppts')}</h2>
+                  {visibleTabs.includes('appointments') && <button onClick={() => setTab('appointments')} className="btn-outline !px-3 !py-1.5 !text-xs">{t('admin.viewAll')}</button>}
                 </div>
                 {todayAppts.length === 0 ? (
-                  <p className="mt-4 text-sm text-slate-500">No appointments today.</p>
+                  <p className="mt-4 text-sm text-slate-500">{t('admin.noApptsToday')}</p>
                 ) : (
                   <div className="mt-3 divide-y divide-slate-100">
                     {todayAppts.slice(0, 6).map(a => (
@@ -536,7 +662,7 @@ export default function Admin() {
                         </span>
                         <span className="flex items-center gap-2">
                           <span className="badge-slate">{a.type === 'online' ? 'Online' : 'Clinic Visit'}</span>
-                          <span className={statusBadge(a.status)}>{a.status}</span>
+                          <span className={statusBadge(a.status)}>{formatStatus(a.status)}</span>
                         </span>
                       </div>
                     ))}
@@ -546,13 +672,13 @@ export default function Admin() {
             )}
             {(showCard.lowStock || showCard.pending) && (
               <div className="card !p-5">
-                <h2 className="font-bold text-slate-900">Needs attention</h2>
+                <h2 className="font-bold text-slate-900">{t('admin.needsAttention')}</h2>
                 {lowStock.length === 0 && pendingPayOrders.length === 0 && (
-                  <p className="mt-4 text-sm text-slate-500">Nothing needs attention right now.</p>
+                  <p className="mt-4 text-sm text-slate-500">{t('admin.nothingAttention')}</p>
                 )}
                 {showCard.lowStock && lowStock.length > 0 && (
                   <div className="mt-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Low stock</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.lowStockTitle')}</p>
                     <div className="divide-y divide-slate-100">
                       {lowStock.slice(0, 5).map(p => (
                         <div key={p.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
@@ -568,13 +694,13 @@ export default function Admin() {
                 )}
                 {showCard.pending && pendingPayOrders.length > 0 && (
                   <div className="mt-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Payments to verify</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('admin.paymentsToVerify')}</p>
                     <div className="divide-y divide-slate-100">
                       {pendingPayOrders.map(o => (
                         <div key={o.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
                           <span className="text-slate-700">Rs. {o.total} · {nameOf(o.patient_id, users)}</span>
                           <span className="flex items-center gap-2">
-                            <span className="badge-amber">{o.status}</span>
+                            <span className="badge-amber">{formatStatus(o.status)}</span>
                             {visibleTabs.includes('orders') && <button onClick={() => setTab('orders')} className="btn-outline !px-3 !py-1 !text-xs">Orders</button>}
                           </span>
                         </div>
@@ -590,17 +716,17 @@ export default function Admin() {
           {showCard.orders && (
             <div className="card !p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold text-slate-900">Recent orders</h2>
-                {visibleTabs.includes('orders') && <button onClick={() => setTab('orders')} className="btn-outline !px-3 !py-1.5 !text-xs">View all</button>}
+                <h2 className="font-bold text-slate-900">{t('admin.recentOrders')}</h2>
+                {visibleTabs.includes('orders') && <button onClick={() => setTab('orders')} className="btn-outline !px-3 !py-1.5 !text-xs">{t('admin.viewAll')}</button>}
               </div>
               {scopedOrders.length === 0 ? (
-                <p className="mt-4 text-sm text-slate-500">No orders yet.</p>
+                <p className="mt-4 text-sm text-slate-500">{t('admin.noOrdersYet')}</p>
               ) : (
                 <div className="mt-3 divide-y divide-slate-100">
                   {scopedOrders.slice(0, 5).map(o => (
                     <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm first:pt-0 last:pb-0">
                       <span className="text-slate-700">Rs. {o.total} · {nameOf(o.patient_id, users)} · {(o.created_at || '').slice(0, 10)}</span>
-                      <span className={statusBadge(o.status)}>{o.status}</span>
+                      <span className={statusBadge(o.status)}>{formatStatus(o.status)}</span>
                     </div>
                   ))}
                 </div>
@@ -664,6 +790,7 @@ function DetailRow({ label, children }) {
 
 function DetailModal({ detail, onClose, users, orders, orderItems, products, payments, appts, doctors, branches, records }) {
   const [printMsg, setPrintMsg] = useState('')
+  const { t } = useLang() // Step 38i: modal titles + Close/Print labels
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -681,7 +808,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
 
   if (detail.kind === 'user') {
     const u = users.find(x => x.id === detail.id)
-    title = 'User details'
+    title = t('admin.modalUser')
     if (!u) {
       body = <p className="text-sm text-slate-500">User not found.</p>
     } else {
@@ -695,7 +822,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
           <DetailRow label="Email">{u.email || '—'}</DetailRow>
           <DetailRow label="Phone">{u.phone || '—'}</DetailRow>
           <DetailRow label="Address">{u.address || '—'}</DetailRow>
-          <DetailRow label="Role"><span className="badge-slate">{u.role || 'patient'}</span></DetailRow>
+          <DetailRow label="Role"><span className="badge-slate">{formatStatus(u.role || 'patient')}</span></DetailRow>
           <DetailRow label="Branch">{branchName(u.branch_id)}</DetailRow>
           <DetailRow label="Profile ID"><span className={mono}>{u.id}</span></DetailRow>
           <DetailRow label="Account created">{fmtDT(u.created_at)}</DetailRow>
@@ -708,7 +835,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
     }
   } else if (detail.kind === 'order') {
     const o = orders.find(x => x.id === detail.id)
-    title = 'Order details'
+    title = t('admin.modalOrder')
     if (!o) {
       body = <p className="text-sm text-slate-500">Order not found.</p>
     } else {
@@ -727,7 +854,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
           <DetailRow label="Email">{patient?.email || '—'}</DetailRow>
           <DetailRow label="Delivery address">{o.address || patient?.address || '—'}</DetailRow>
           <DetailRow label="Total">Rs. {o.total}</DetailRow>
-          <DetailRow label="Status"><span className={badge(o.status)}>{o.status}</span></DetailRow>
+          <DetailRow label="Status"><span className={badge(o.status)}>{formatStatus(o.status)}</span></DetailRow>
           <DetailRow label="Branch">{branchName(o.branch_id)}</DetailRow>
           <DetailRow label="Created">{fmtDT(o.created_at)}</DetailRow>
           <h3 className="mt-4 font-bold text-slate-900">Items ({items.length})</h3>
@@ -753,8 +880,8 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
           ) : (
             oPayments.map(p => (
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 text-sm last:border-0">
-                <span className="text-slate-700">{p.method} · {p.transaction_id || '—'} · Rs. {p.amount}</span>
-                <span className={badge(p.status)}>{p.status}</span>
+                <span className="text-slate-700">{formatMethod(p.method)} · {p.transaction_id || '—'} · Rs. {p.amount}</span>
+                <span className={badge(p.status)}>{formatStatus(p.status)}</span>
               </div>
             ))
           )}
@@ -770,7 +897,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
             }}
             className="btn-primary mt-5 w-full"
           >
-            Print Receipt
+            {t('admin.printReceipt')}
           </button>
           {printMsg && <p className="msg-err mt-3">{printMsg}</p>}
         </div>
@@ -778,7 +905,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
     }
   } else if (detail.kind === 'payment') {
     const p = payments.find(x => x.id === detail.id)
-    title = 'Payment details'
+    title = t('admin.modalPayment')
     if (!p) {
       body = <p className="text-sm text-slate-500">Payment not found.</p>
     } else {
@@ -787,10 +914,10 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
       body = (
         <div>
           <DetailRow label="Payment ID"><span className={mono}>{p.id}</span></DetailRow>
-          <DetailRow label="Method">{p.method}</DetailRow>
+          <DetailRow label="Method">{formatMethod(p.method)}</DetailRow>
           <DetailRow label="Transaction ID">{p.transaction_id ? <span className={mono}>{p.transaction_id}</span> : '—'}</DetailRow>
           <DetailRow label="Amount">Rs. {p.amount}</DetailRow>
-          <DetailRow label="Status"><span className={badge(p.status)}>{p.status}</span></DetailRow>
+          <DetailRow label="Status"><span className={badge(p.status)}>{formatStatus(p.status)}</span></DetailRow>
           <DetailRow label="Created">{fmtDT(p.created_at)}</DetailRow>
           <h3 className="mt-4 font-bold text-slate-900">Linked order</h3>
           {o ? (
@@ -798,7 +925,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
               <DetailRow label="Order ID"><span className={mono}>{o.id}</span></DetailRow>
               <DetailRow label="Patient">{nameOf(o.patient_id, users)}</DetailRow>
               <DetailRow label="Order total">Rs. {o.total}</DetailRow>
-              <DetailRow label="Order status"><span className={badge(o.status)}>{o.status}</span></DetailRow>
+              <DetailRow label="Order status"><span className={badge(o.status)}>{formatStatus(o.status)}</span></DetailRow>
             </div>
           ) : (
             <p className="py-2 text-sm text-slate-500">No order linked to this payment.</p>
@@ -806,10 +933,10 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
           <h3 className="mt-4 font-bold text-slate-900">Linked appointment</h3>
           {a ? (
             <div>
-              <DetailRow label="Date">{a.appointment_date} · {a.type}</DetailRow>
+              <DetailRow label="Date">{a.appointment_date} · {a.type === 'online' ? 'Online' : 'Clinic Visit'}</DetailRow>
               <DetailRow label="Patient">{nameOf(a.patient_id, users)}</DetailRow>
               <DetailRow label="Doctor">{nameOf(a.doctor_id, doctors)}</DetailRow>
-              <DetailRow label="Status"><span className={badge(a.status)}>{a.status}</span></DetailRow>
+              <DetailRow label="Status"><span className={badge(a.status)}>{formatStatus(a.status)}</span></DetailRow>
             </div>
           ) : (
             <p className="py-2 text-sm text-slate-500">No appointment linked to this payment.</p>
@@ -826,7 +953,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
             }}
             className="btn-primary mt-5 w-full"
           >
-            Print Invoice
+            {t('admin.printInvoice')}
           </button>
           {printMsg && <p className="msg-err mt-3">{printMsg}</p>}
         </div>
@@ -834,7 +961,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
     }
   } else if (detail.kind === 'record') {
     const r = records.find(x => x.id === detail.id)
-    title = 'Record details'
+    title = t('admin.modalRecord')
     if (!r) {
       body = <p className="text-sm text-slate-500">Record not found.</p>
     } else {
@@ -844,7 +971,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
       body = (
         <div>
           <DetailRow label="Title">{r.title}</DetailRow>
-          <DetailRow label="Type"><span className={r.type === 'prescription' ? 'badge-green' : 'badge-slate'}>{r.type}</span></DetailRow>
+          <DetailRow label="Type"><span className={r.type === 'prescription' ? 'badge-green' : 'badge-slate'}>{formatStatus(r.type)}</span></DetailRow>
           <DetailRow label="Patient">{patient ? `${patient.full_name || '—'} · ${patient.phone || '—'}` : (r.patient_id || '').slice(0, 8)}</DetailRow>
           <DetailRow label="Email">{patient?.email || '—'}</DetailRow>
           <DetailRow label="Doctor">{doctor ? `${doctor.name}${doctor.specialties ? ' — ' + doctor.specialties : ''}` : '—'}</DetailRow>
@@ -886,7 +1013,7 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
             }}
             className="btn-primary mt-5 w-full"
           >
-            Print Record
+            {t('admin.printRecord')}
           </button>
           {printMsg && <p className="msg-err mt-3">{printMsg}</p>}
         </div>
@@ -899,10 +1026,10 @@ function DetailModal({ detail, onClose, users, orders, orderItems, products, pay
       <div className="card max-h-[85vh] w-full max-w-lg overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="btn-outline !px-3 !py-1.5">✕</button>
+          <button onClick={onClose} aria-label={t('admin.close')} className="btn-outline !px-3 !py-1.5">✕</button>
         </div>
         <div className="mt-4">{body}</div>
-        <button onClick={onClose} className="btn-primary mt-5 w-full">Close</button>
+        <button onClick={onClose} className="btn-primary mt-5 w-full">{t('admin.close')}</button>
       </div>
     </div>
   )
@@ -968,7 +1095,7 @@ function AppointmentsTab({ appts, users, doctors, branches, onStatus, onDone, lo
     <div className="mt-6">
       {canManage && (<form onSubmit={createAppt} className="card space-y-3">
         <h2 className="font-bold text-slate-900">Create appointment</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
           <div><label className="label">Patient</label>
             <select className="input" value={patientId} onChange={e => setPatientId(e.target.value)} required>
               <option value="">Select patient</option>
@@ -1019,9 +1146,9 @@ function AppointmentsTab({ appts, users, doctors, branches, onStatus, onDone, lo
         {filtered.map(a => (
           <div key={a.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-slate-700">📅 {a.appointment_date} · {nameOf(a.patient_id, users)} · {nameOf(a.doctor_id, doctors)} · {a.type}</span>
+              <span className="text-slate-700">📅 {a.appointment_date} · {nameOf(a.patient_id, users)} · {nameOf(a.doctor_id, doctors)} · {a.type === 'online' ? 'Online' : 'Clinic Visit'}</span>
               <span className="flex items-center gap-2">
-                <span className={a.status === 'booked' ? 'badge-green' : 'badge-slate'}>{a.status}</span>
+                <span className={a.status === 'booked' ? 'badge-green' : 'badge-slate'}>{formatStatus(a.status)}</span>
                 {a.status === 'booked' && <button onClick={() => onStatus(a, 'completed')} className="btn-outline !px-3 !py-1.5 !text-xs">Complete</button>}
                 {a.status === 'booked' && <button onClick={() => onStatus(a, 'cancelled')} className="btn-danger !px-3 !py-1.5 !text-xs">Cancel</button>}
               </span>
@@ -1069,10 +1196,10 @@ function UsersTab({ users, onRole, onDelete, canManage = true, onOpen }) {
             <span className="flex items-center gap-2">
               {canManage ? (
                 <select className="input !w-auto !py-1.5" value={u.role || 'patient'} onClick={e => e.stopPropagation()} onChange={e => onRole(u, e.target.value)}>
-                  {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                  {ROLES.map(r => <option key={r} value={r}>{formatStatus(r)}</option>)}
                 </select>
               ) : (
-                <span className="badge-slate">{u.role || 'patient'}</span>
+                <span className="badge-slate">{formatStatus(u.role || 'patient')}</span>
               )}
               <button className="btn-outline !px-3 !py-1.5 !text-xs">View details</button>
               {canManage && <button onClick={e => { e.stopPropagation(); onDelete(u.id) }} className="btn-danger !px-3 !py-1.5 !text-xs">Delete</button>}
@@ -1227,7 +1354,7 @@ function SlotsTab({ slots, doctors, branches, onDone, logAudit, showMsg, canMana
     <div className="mt-6">
       {canManage && (<form onSubmit={add} className="card space-y-3">
         <h2 className="font-bold text-slate-900">Add slot</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
           <div><label className="label">Doctor</label>
             <select className="input" value={doctorId} onChange={e => setDoctorId(e.target.value)} required>
               <option value="">Select doctor</option>
@@ -1302,7 +1429,7 @@ function ProductsTab({ products, onDone, logAudit, showMsg, defaultBranchId = ''
     <div className="mt-6">
       <form onSubmit={save} className="card space-y-3">
         <h2 className="font-bold text-slate-900">{form.id ? 'Edit product' : 'Add product'}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
           <input className="input" placeholder="Name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
           <input className="input" placeholder="Category" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} />
           <input className="input" placeholder="Description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
@@ -1343,7 +1470,7 @@ function OrdersTab({ orders, orderItems, users, payments = [], branches = [], on
     <div className="mt-6">
       <select className="input !w-auto" value={statusF} onChange={e => setStatusF(e.target.value)}>
         <option value="">All statuses</option>
-        {ORDER_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+        {ORDER_STATUSES.map(s => <option key={s} value={s}>{formatStatus(s)}</option>)}
       </select>
       <div className="card mt-3 !p-0 overflow-hidden">
         {filtered.length === 0 && <p className="p-5 text-sm text-slate-500">No orders.</p>}
@@ -1359,7 +1486,7 @@ function OrdersTab({ orders, orderItems, users, payments = [], branches = [], on
                 </span>
                 <span className="flex items-center gap-2">
                   <select className="input !w-auto !py-1.5" value={o.status} onClick={e => e.stopPropagation()} onChange={e => onStatus(o.id, e.target.value)}>
-                    {ORDER_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                    {ORDER_STATUSES.map(s => <option key={s} value={s}>{formatStatus(s)}</option>)}
                   </select>
                   <button className="btn-outline !px-3 !py-1.5 !text-xs">View details</button>
                   {o.status === 'pending_payment' && <button onClick={e => { e.stopPropagation(); onPaid(o.id) }} className="btn-primary !px-3 !py-1.5 !text-xs">Verify Payment</button>}
@@ -1391,10 +1518,10 @@ function PaymentsTab({ payments, orders = [], users = [], onVerify, onOpen }) {
           <div key={p.id} onClick={() => onOpen && onOpen(p.id)} onKeyDown={e => { if (e.key === 'Enter' && onOpen) onOpen(p.id) }} tabIndex={0} className="flex cursor-pointer flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 text-sm last:border-0 hover:bg-slate-50">
             <span className="min-w-0">
               <span className="block font-medium text-slate-900">{patientNameOf(p)} · Rs. {p.amount}</span>
-              <span className="block truncate text-xs text-slate-500">Txn: {p.transaction_id || '—'} · {p.method} · Order {String(p.order_id || '').slice(0, 8)}…</span>
+              <span className="block truncate text-xs text-slate-500">Txn: {p.transaction_id || '—'} · {formatMethod(p.method)} · Order {String(p.order_id || '').slice(0, 8)}…</span>
             </span>
             <span className="flex items-center gap-2">
-              <span className={p.status === 'verified' ? 'badge-green' : 'badge-amber'}>{p.status}</span>
+              <span className={p.status === 'verified' ? 'badge-green' : 'badge-amber'}>{formatStatus(p.status)}</span>
               <button className="btn-outline !px-3 !py-1.5 !text-xs">View details</button>
               {p.status !== 'verified' && <button onClick={e => { e.stopPropagation(); onVerify(p.id) }} className="btn-primary !px-3 !py-1.5 !text-xs">Mark verified</button>}
             </span>
@@ -1532,7 +1659,7 @@ function RecordsTab({ records, users, doctors, onDone, logAudit, showMsg, canDel
     <div className="mt-6">
       <form onSubmit={create} className="card space-y-3">
         <h2 className="font-bold text-slate-900">Add prescription / report</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
           <div><label className="label">Patient</label>
             <select className="input" value={patientId} onChange={e => setPatientId(e.target.value)} required>
               <option value="">Select patient</option>
@@ -1552,7 +1679,7 @@ function RecordsTab({ records, users, doctors, onDone, logAudit, showMsg, canDel
               <option value="prescription">Prescription</option>
               <option value="report">Report</option>
             </select></div>
-          <div><label className="label">File URL (optional, Supabase Storage link)</label>
+          <div><label className="label">File URL (optional)</label>
             <input className="input" value={fileUrl} onChange={e => setFileUrl(e.target.value)} /></div>
         </div>
         <input className="input" placeholder="Title, e.g. Prescription — 27 Nov 2026" value={title} onChange={e => setTitle(e.target.value)} required />
@@ -1560,11 +1687,11 @@ function RecordsTab({ records, users, doctors, onDone, logAudit, showMsg, canDel
           <label className="label">Medicines</label>
           <div className="space-y-2">
             {medicines.map((m, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
+              <div key={i} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-[1fr_1fr_1fr_auto]">
                 <input className="input" placeholder="Medicine name" value={m.name} onChange={e => updateMed(i, 'name', e.target.value)} />
                 <input className="input" placeholder="Dose, e.g. 1 tablet twice daily" value={m.dose} onChange={e => updateMed(i, 'dose', e.target.value)} />
                 <input className="input" placeholder="Duration, e.g. 7 days" value={m.duration} onChange={e => updateMed(i, 'duration', e.target.value)} />
-                <button type="button" onClick={() => removeMed(i)} disabled={medicines.length <= 1} aria-label="Remove medicine" className="btn-outline !px-3 disabled:opacity-40">✕</button>
+                <button type="button" onClick={() => removeMed(i)} disabled={medicines.length <= 1} aria-label="Remove medicine" className="btn-outline justify-self-start !px-3 disabled:opacity-40 min-[480px]:justify-self-auto">✕</button>
               </div>
             ))}
           </div>
@@ -1577,7 +1704,7 @@ function RecordsTab({ records, users, doctors, onDone, logAudit, showMsg, canDel
         {records.length === 0 && <p className="p-5 text-sm text-slate-500">No records yet.</p>}
         {records.map(r => (
           <div key={r.id} onClick={() => onOpen && onOpen(r.id)} onKeyDown={e => { if (e.key === 'Enter' && onOpen) onOpen(r.id) }} tabIndex={0} className="flex cursor-pointer flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 text-sm last:border-0 hover:bg-slate-50">
-            <span className="text-slate-700">{r.title} · {nameOf(r.patient_id, users)} · {r.type} · {(r.created_at || '').slice(0, 10)}</span>
+            <span className="text-slate-700">{r.title} · {nameOf(r.patient_id, users)} · {formatStatus(r.type)} · {(r.created_at || '').slice(0, 10)}</span>
             <span className="flex items-center gap-2">
               <button onClick={e => { e.stopPropagation(); onOpen && onOpen(r.id) }} className="btn-outline !px-3 !py-1.5 !text-xs">View details</button>
               {canDelete && <button onClick={e => { e.stopPropagation(); del(r.id) }} className="btn-danger !px-3 !py-1.5 !text-xs">Delete</button>}
@@ -1606,7 +1733,7 @@ function InvoicesTab({ invoices, onDone, logAudit, showMsg }) {
           <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 text-sm last:border-0">
             <span className="text-slate-700">{inv.invoice_number} · Rs. {inv.total} · Order {String(inv.order_id || '').slice(0, 8)}… · {(inv.created_at || '').slice(0, 10)}</span>
             <span className="flex items-center gap-2">
-              <span className={inv.status === 'paid' ? 'badge-green' : 'badge-amber'}>{inv.status}</span>
+              <span className={inv.status === 'paid' ? 'badge-green' : 'badge-amber'}>{formatStatus(inv.status)}</span>
               {inv.status !== 'paid' && <button onClick={() => setStatus(inv, 'paid')} className="btn-primary !px-3 !py-1.5 !text-xs">Mark paid</button>}
               {inv.status === 'paid' && <button onClick={() => setStatus(inv, 'unpaid')} className="btn-outline !px-3 !py-1.5 !text-xs">Mark unpaid</button>}
             </span>
@@ -1644,7 +1771,7 @@ function NotificationsTab({ notifications, users, onDone, logAudit, showMsg }) {
         <div><label className="label">User</label>
           <select className="input" value={userId} onChange={e => setUserId(e.target.value)} required>
             <option value="">Select user</option>
-            {users.map(u => <option key={u.id} value={u.id}>{u.full_name || u.id.slice(0, 8)} — {u.role || 'patient'}</option>)}
+            {users.map(u => <option key={u.id} value={u.id}>{u.full_name || u.id.slice(0, 8)} — {formatStatus(u.role || 'patient')}</option>)}
           </select></div>
         <input className="input" placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} required />
         <textarea className="input" rows="3" placeholder="Message" value={message} onChange={e => setMessage(e.target.value)} />
@@ -1767,7 +1894,7 @@ function ReportsTab({ appts, orders, users, doctors }) {
         <button onClick={exportApptsCsv} className="btn-primary">Export appointments CSV</button>
         <button onClick={exportOrdersCsv} className="btn-primary">Export orders CSV</button>
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3">
         {cards.map(([label, value]) => (
           <div key={label} className="card">
             <p className="text-sm text-slate-500">{label}</p>
@@ -1884,7 +2011,7 @@ function SchedulesTab({ schedules, doctors, onDone, logAudit, showMsg, canManage
     <div className="mt-6">
       {canManage && (<form onSubmit={add} className="card space-y-3">
         <h2 className="font-bold text-slate-900">Add schedule</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
           <div><label className="label">Doctor</label>
             <select className="input" value={doctorId} onChange={e => setDoctorId(e.target.value)} required>
               <option value="">Select doctor</option>
@@ -2163,7 +2290,7 @@ function AccessTab({ users, doctors, branches, onDone, logAudit, showMsg, onPerm
           <select className="input !w-auto" value={permRole} onChange={e => setPermRole(e.target.value)}>
             {EDITABLE_ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select></div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3">
           {ACCESS_TABS.map(tb => (
             <label key={tb} className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
               <input type="checkbox" checked={!!checked[tb]} onChange={e => setChecked({ ...checked, [tb]: e.target.checked })} />
@@ -2181,7 +2308,7 @@ function AccessTab({ users, doctors, branches, onDone, logAudit, showMsg, onPerm
         {staffUsers.length === 0 && <p className="text-sm text-slate-500">No staff users yet.</p>}
         {staffUsers.map(u => (
           <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-3 text-sm last:border-0">
-            <span className="text-slate-700">{u.full_name || '—'} · <span className="badge-slate">{u.role}</span></span>
+            <span className="text-slate-700">{u.full_name || '—'} · <span className="badge-slate">{formatStatus(u.role)}</span></span>
             <span className="flex items-center gap-2">
               <select className="input !w-auto !py-1.5" value={branchMap[u.id] || ''} onChange={e => setBranchMap({ ...branchMap, [u.id]: e.target.value })}>
                 <option value="">All branches</option>
@@ -2215,11 +2342,11 @@ function AccessTab({ users, doctors, branches, onDone, logAudit, showMsg, onPerm
       {/* 4. Per-user tab override */}
       <form onSubmit={saveOverride} className="card space-y-3">
         <h2 className="font-bold text-slate-900">4. Per-user tab override — beats the role default</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 min-[480px]:grid-cols-3">
           <div><label className="label">User</label>
             <select className="input" value={ovUser} onChange={e => setOvUser(e.target.value)} required>
               <option value="">Select staff user</option>
-              {staffUsers.map(u => <option key={u.id} value={u.id}>{u.full_name || u.id.slice(0, 8)} — {u.role}</option>)}
+              {staffUsers.map(u => <option key={u.id} value={u.id}>{u.full_name || u.id.slice(0, 8)} — {formatStatus(u.role)}</option>)}
             </select></div>
           <div><label className="label">Tab</label>
             <select className="input" value={ovTab} onChange={e => setOvTab(e.target.value)}>

@@ -36,11 +36,11 @@ export default function Cart() {
                 <p className="mt-1 text-xs text-slate-500">Rs. {i.price} {lang === 'en' ? 'each' : 'har aik'}</p>
               </div>
               <div className="flex items-center gap-2">
-                <button type="button" className="btn-outline !px-3 !py-1.5" onClick={() => changeQty(i.id, i.qty - 1)}>−</button>
+                <button type="button" className="btn-outline !min-h-11 !min-w-11 !px-3 !py-2.5" onClick={() => changeQty(i.id, i.qty - 1)}>−</button>
                 <span className="w-6 text-center font-bold text-slate-900">{i.qty}</span>
-                <button type="button" className="btn-outline !px-3 !py-1.5" onClick={() => changeQty(i.id, i.qty + 1)}>+</button>
+                <button type="button" className="btn-outline !min-h-11 !min-w-11 !px-3 !py-2.5" onClick={() => changeQty(i.id, i.qty + 1)}>+</button>
                 <span className="ml-2 w-20 text-right font-semibold text-slate-900">Rs. {Number(i.price) * i.qty}</span>
-                <button type="button" onClick={() => remove(i.id)} className="btn-danger !px-3 !py-1.5 !text-xs">{t('common.delete')}</button>
+                <button type="button" onClick={() => remove(i.id)} className="btn-danger !px-3 !py-2.5 !text-xs">{t('common.delete')}</button>
               </div>
             </div>
           ))}
@@ -53,7 +53,7 @@ export default function Cart() {
 
       {items.length > 0 && (
         <div className="mt-5 flex flex-wrap gap-3">
-          <Link to="/checkout" className="btn-primary">{lang === 'en' ? 'Proceed to Checkout →' : 'Checkout →'}</Link>
+          <Link to="/checkout" className="btn-primary">{lang === 'en' ? 'Checkout →' : 'Checkout →'}</Link>
           <Link to="/shop" className="btn-outline">{lang === 'en' ? 'Continue Shopping' : 'Shop Jari Rakhein'}</Link>
         </div>
       )}

@@ -18,6 +18,7 @@ export default function OrderTracking() {
   const { lang } = useLang()
   const [order, setOrder] = useState(null)
   const [items, setItems] = useState([])
+  const [products, setProducts] = useState([])
   const [payments, setPayments] = useState([])
   const [invoice, setInvoice] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -32,9 +33,18 @@ export default function OrderTracking() {
           supabase.from('payments').select('*').eq('order_id', id),
           supabase.from('invoices').select('*').eq('order_id', id).single(),
         ])
-        setItems(it.data || [])
+        const list = it.data || []
+        setItems(list)
         setPayments(pay.data || [])
         setInvoice(inv.data || null)
+        // Step 38f (U-6): resolve product names the same way the admin order
+        // modal does — fetch the products for this order's product_ids and
+        // look them up by id (products.find(x => x.id === i.product_id)).
+        const ids = [...new Set(list.map(i => i.product_id).filter(Boolean))]
+        if (ids.length > 0) {
+          const { data: prods } = await supabase.from('products').select('id, name').in('id', ids)
+          setProducts(prods || [])
+        }
       }
       setLoading(false)
     })()
@@ -55,6 +65,9 @@ export default function OrderTracking() {
   const status = order.status
   const cancelled = status === 'cancelled'
   const currentIdx = cancelled ? -1 : STEPS.indexOf(status)
+  // Same lookup as the admin order modal: name from the fetched products,
+  // short-id fallback when the product was deleted or renamed.
+  const productName = (productId) => products.find(p => p.id === productId)?.name || null
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -86,12 +99,18 @@ export default function OrderTracking() {
         <h2 className="font-bold text-slate-900">{lang === 'en' ? 'Items' : 'Cheezein'}</h2>
         {items.length === 0 && <p className="mt-3 text-sm text-slate-500">—</p>}
         <div className="mt-3 space-y-2">
-          {items.map(i => (
-            <div key={i.id} className="flex justify-between gap-2 text-sm">
-              <span className="text-slate-700">× {i.quantity}</span>
-              <span className="font-semibold">Rs. {Number(i.price || 0) * Number(i.quantity || 0)}</span>
-            </div>
-          ))}
+          {items.map(i => {
+            const name = productName(i.product_id)
+            return (
+              <div key={i.id} className="flex justify-between gap-2 text-sm">
+                <span className="text-slate-700">
+                  {name || <span className="break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{(i.product_id || '').slice(0, 8)}… (product deleted)</span>}
+                  {' '}× {i.quantity}
+                </span>
+                <span className="font-semibold">Rs. {Number(i.price || 0) * Number(i.quantity || 0)}</span>
+              </div>
+            )
+          })}
         </div>
         <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
           {lang === 'en' ? 'Payment' : 'Payment'}: {payments[0]?.method || '—'} · {payments[0]?.status || order.status} {payments[0]?.transaction_id ? `· ${payments[0].transaction_id}` : ''}
