@@ -1,0 +1,56 @@
+# Sehat Clinic
+
+> Sehat Clinic is a Pakistan-wide doctor directory and online healthcare platform. Find top doctors in Lahore, Karachi, Islamabad, Rawalpindi, Multan, Faisalabad and Peshawar, book appointments online, consult a doctor online, or order medicines from the pharmacy.
+
+## Pages
+
+- [Home](https://drusman.eu.cc/): Book a doctor appointment in 2 minutes, online consultation, pharmacy.
+- [Doctors directory](https://drusman.eu.cc/directory): Search 52 verified doctors by name, city and specialty.
+- [About Sehat Clinic](https://drusman.eu.cc/about): What Sehat Clinic is and how the referral directory works.
+- [Services](https://drusman.eu.cc/services): General checkup, online consultation, pharmacy shop, easy booking.
+- [Pharmacy shop](https://drusman.eu.cc/shop): Order medicines and health products online.
+- [Book an appointment](https://drusman.eu.cc/book): Choose a branch, doctor, date and free slot.
+- [Blog](https://drusman.eu.cc/blog): Health articles from Sehat Clinic.
+
+## Doctors by city
+### Faisalabad
+- [Dr. Habib Aslam Gaba](https://drusman.eu.cc/directory/dr-habib-aslam-gaba-faisalabad): Cardiologist — Rubina Memorial Hospital, Faisalabad. MBBS, Diploma in Cardiology; 33 years experience; Fee Rs. 2,000; Timing: Mon–Sat, 04:00 PM – 07:00 PM.
+- [Dr. Abid Hussain](https://drusman.eu.cc/directory/dr-abid-hussain-faisalabad): Dermatologist — Kozmatics by Dr Abid Hussain, Faisalabad. M.B.B.S, F.C.P.S. (Dermatology); 14 years experience; Fee Rs. 1,000; Timing: Mon–Thu, 03:00 PM – 07:00 PM.
+- [Dr. Alia Khan](https://drusman.eu.cc/directory/dr-alia-khan-faisalabad): ENT Specialist — Professors Hospital, Faisalabad. MBBS, FCPS Otorhinolaryngology; 7 years experience.
+
+### Islamabad
+- [Dr. Muhammad Abdul Azim](https://drusman.eu.cc/directory/dr-muhammad-abdul-azim-islamabad): Cardiologist — Shifa International Hospital Ltd., Islamabad. MBBS, FCPS (Med), FCPS (Card); Fee Rs. 2,000; Timing: Mon–Sun, 09:00 AM - 04:00 PM.
+- [Dr. Zartash Arshad](https://drusman.eu.cc/directory/dr-zartash-arshad-islamabad): Dermatologist — Ali Medical Centre, Islamabad. MBBS, MCPS (Dermatology); 27 years experience; Fee Rs. 4,000; Timing: Mon–Sat, 11:00 AM - 03:00 PM.
+- [Assoc. Prof. Dr. Tasneem Akhtar](https://drusman.eu.cc/directory/dr-tasneem-akhtar-islamabad): Gynecologist/Obstetrician — Shifa International Hospital, Islamabad. MBBS, FCPS (Gynecology & Obstetrics), MCPS, Fellowship in Minimal Access Surgery (FMAS), CART, Certified in Reproductive Medicine & IVF; 30 years experience; Fee Rs. 5,200; Timing: Mon–Thu and Sat, 10:30 AM - 06:00 PM.
+
+### Karachi
+- [Dr. Abdul Hafeez](https://drusman.eu.cc/directory/dr-abdul-hafeez-karachi): Cardiologist — Royal Institute of Medicine & Surgery (RIMS), Karachi. MBBS, Diploma in Cardiology; 12 years experience; Fee Rs. 2,300; Timing: Monday 07:00 PM - 08:00 PM.
+- [Dr. Salman Mansoor](https://drusman.eu.cc/directory/dr-salman-mansoor-karachi): Dermatologist — The Skin ® (DHA Phase 6), Karachi. MBBS, MD (USA), D Derm (London), MSc. Dermatology (London); 24 years experience; Fee Rs. 3,000.
+- [Dr. Ashok Kumar Raheja](https://drusman.eu.cc/directory/dr-ashok-kumar-raheja-karachi): ENT Specialist — Anklesaria Hospital, Karachi. MBBS, FCPS (ENT), DLO (ENT); 17 years experience; Fee Rs. 2,000; Timing: Mon–Sat.
+
+### Lahore
+- [Prof. Dr. Tariq Mahmood Malik](https://drusman.eu.cc/directory/dr-tariq-mahmood-malik-lahore): Cardiologist — Punjab Medical Center, Lahore. MBBS, Diplomate American Board of Internal Medicine, Diplomate American Board of Cardiovascular Disease, Certification Board of Nuclear Cardiology; 39 years experience; Fee Rs. 5,000; Timing: Mon-Sat 02:00 PM - 07:00 PM.
+- [Prof. Dr. Faria Asad](https://drusman.eu.cc/directory/dr-faria-asad-lahore): Dermatologist — The Skin & Laser Clinic, Lahore. MBBS, FCPS; 17 years experience; Fee Rs. 2,000; Timing: Mon, Wed 07:00 PM - 08:00 PM; Sat 01:30 PM - 03:30 PM.
+- [Prof. Dr. Muhammad Riaz Chaudhry](https://drusman.eu.cc/directory/dr-muhammad-riaz-chaudhry-lahore): ENT Specialist — Latif Hospital, Lahore. MBBS, FCPS, MD (USA); 35 years experience; Fee Rs. 3,000; Timing: 07:00 PM - 08:00 PM.
+
+### Multan
+- [Dr. Mohammad Akmal Madni](https://drusman.eu.cc/directory/dr-mohammad-akmal-madni-multan): Cardiologist — Multan Hormone Heart & Sugar Clinic, Multan. MBBS, Diplomat Diagnostic Cardiology, Diplomat Cardiology (Clinical), MSc (Clinical Cardiology); 25 years experience; Fee Rs. 2,500; Timing: Mon-Fri 10:00 AM - 02:00 PM, 02:00 PM - 04:00 PM.
+- [Prof. Dr. Ghulam Mujtaba](https://drusman.eu.cc/directory/dr-ghulam-mujtaba-multan): Dermatologist — Skin Care Clinic, Khan Medical City Hospital, Multan. MBBS, FCPS (Dermatology); 33 years experience; Fee Rs. 2,000; Timing: Mon-Tue 05:00 PM - 09:00 PM.
+- [Dr. Asma Jawad](https://drusman.eu.cc/directory/dr-asma-jawad-multan): Gynecologist/Obstetrician — Jawad Clinic (Multan), Multan. MBBS, FCPS (Gynecology & Obstetrics); 11 years experience; Fee Rs. 700; Timing: Mon 07:30 PM - 09:30 PM.
+
+### Peshawar
+- [Prof. Dr. Miqdad Ali Khan](https://drusman.eu.cc/directory/dr-miqdad-ali-khan-peshawar): Cardiologist — Rehman Medical Institute Hospital, Peshawar. MBBS, Diplomate (Internal Medicine), Diplomate (Cardiovascular Diseases), Diplomate (Interventional Cardiology); 38 years experience; Fee Rs. 2,500; Timing: Mon–Wed, 09:00 AM – 12:00 PM.
+- [Prof. Dr. Azer Rashid](https://drusman.eu.cc/directory/dr-azer-rashid-peshawar): Dermatologist — Rehman Medical Institute Hospital, Peshawar. MBBS, Diploma in Dermatology, FRCP (Medicine), MSc (Dermatology), PhD (Dermatology); 40 years experience; Fee Rs. 2,500; Timing: Mon–Fri, 09:30 AM – 02:00 PM.
+- [Prof. Dr. Tayaba Mazhar](https://drusman.eu.cc/directory/dr-tayaba-mazhar-peshawar): Gynecologist/Obstetrician — Tayaba Mazhar Hospital, Peshawar. MBBS, FCPS (Gynaecology & Obstetrics), MCPS (Gynaecology & Obstetrics); 25 years experience; Fee Rs. 2,000; Timing: Mon–Sat, 06:00 PM – 07:30 PM.
+
+### Rawalpindi
+- [Dr. Omer Aziz Mirza](https://drusman.eu.cc/directory/dr-omer-aziz-mirza-rawalpindi): Cardiologist — Bilal Hospital, Rawalpindi. MBBS, FCPS (Cardiology); 14 years experience; Fee Rs. 2,000; Timing: Mon–Sat, 01:00 PM – 04:00 PM.
+- [Brig. (R) Dr. Naeem Raza](https://drusman.eu.cc/directory/dr-brig-(r)-naeem-raza-rawalpindi): Dermatologist — Medics Clinics & Diagnostic Center, Rawalpindi. MBBS, MCPS (Dermatology), FCPS (Dermatology); 34 years experience; Fee Rs. 1,500; Timing: Mon–Thu 02:00 PM – 06:00 PM, Fri 03:00 PM – 06:00 PM.
+- [Brig. (R) Prof. Dr. Amer Sabih Hydri](https://drusman.eu.cc/directory/dr-brig-(r)-amer-sabih-hydri-rawalpindi): ENT Specialist — Nelson Medical Complex, Rawalpindi. MBBS, DLO, MCPS, FCPS; 32 years experience; Fee Rs. 2,500; Timing: Mon–Thu, Sat 07:00 PM – 08:00 PM.
+
+
+## Notes
+
+- Directory doctors are listed referral/partner doctors. They are not Sehat Clinic staff; Sehat Clinic arranges appointments with them on a referral basis.
+- Fees and timings are taken from public listings (Marham, oladoc) and may change; confirm at booking.
+- Full doctor list with all details: [llms-full.txt](https://drusman.eu.cc/llms-full.txt). Full URL list: [sitemap.xml](https://drusman.eu.cc/sitemap.xml).

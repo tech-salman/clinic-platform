@@ -1,0 +1,49 @@
+# Sehat Clinic — robots.txt (Step 3, 4 Dec 2026)
+# AI crawlers ko allow kiya gaya hai (GEO/LLMO) taake ChatGPT, Perplexity,
+# Gemini aur Google AI Overviews site ko cite kar sakein.
+# Note: robots.txt me sirf sab se specific matching group lagta hai, is liye
+# private pages ki Disallow har group me dohrai gayi hai.
+
+User-agent: GPTBot
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+User-agent: CCBot
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+
+Sitemap: https://drusman.eu.cc/sitemap.xml

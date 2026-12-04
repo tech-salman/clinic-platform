@@ -1,0 +1,35 @@
+# Auto-sync directory SEO files from Supabase (Step 6, 4 Dec 2026).
+# Runs daily and on demand. Regenerates the static SEO files from the
+# admin-controlled directory_doctors table, commits when changed, and
+# Vercel redeploys automatically on push to master.
+name: Sync directory SEO files
+
+permissions:
+  contents: write
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # 03:00 UTC = 08:00 PKT, daily
+  workflow_dispatch:
+  repository_dispatch:
+    types: [directory-changed]
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sync directory files from Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node scripts/sync-directory.mjs
+      - name: Commit and push if changed
+        run: |
+          git config user.name "directory-sync"
+          git config user.email "directory-sync@users.noreply.github.com"
+          git add src/data/directoryDoctors.js public/sitemap.xml public/llms.txt public/llms-full.txt
+          git diff --cached --quiet || (git commit -m "Auto-sync directory SEO files" && git push)

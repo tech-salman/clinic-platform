@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useLang } from '../lib/i18n'
+import { useSiteSettings } from '../lib/siteSettings'
 
 // Inline SVG icons (feather-style, 24px, currentColor) — same clean style as
 // the navbar/admin icons. No emoji anywhere on this page (Step 38a, U-8).
@@ -27,6 +28,7 @@ const IconPhone = (
 
 export default function Home() {
   const { t } = useLang()
+  const s = useSiteSettings()
   const [branches, setBranches] = useState([])
   const [doctors, setDoctors] = useState([])
   const [loading, setLoading] = useState(true)
@@ -55,10 +57,10 @@ export default function Home() {
         <div>
           <span className="badge-green !bg-teal-600 !text-teal-50 !ring-teal-500">✓ {t('hero.badge')}</span>
           <h1 className="mt-4 text-3xl font-extrabold leading-tight sm:text-4xl lg:text-5xl">
-            {t('hero.title')}
+            {s.hero_title}
           </h1>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-teal-100">
-            {t('hero.sub')}
+            {s.hero_subtitle}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/book" className="rounded-lg bg-white px-6 py-3 text-sm font-bold text-teal-800 shadow transition hover:bg-teal-50">

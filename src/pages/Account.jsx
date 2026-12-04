@@ -18,6 +18,8 @@ export default function Account() {
   const [records, setRecords] = useState([])
   const [invoices, setInvoices] = useState([])
   const [notifications, setNotifications] = useState([])
+  // Step 9: my referral requests (patient view only).
+  const [referrals, setReferrals] = useState([])
   const [msg, setMsg] = useState('')
   // Profile edit
   const [profile, setProfile] = useState(null)
@@ -121,6 +123,10 @@ export default function Account() {
       try {
         const { data } = await supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
         setNotifications(data || [])
+      } catch { /* ignore */ }
+      try {
+        const { data } = await supabase.from('referral_requests').select('*').eq('patient_id', user.id).order('created_at', { ascending: false })
+        setReferrals(data || [])
       } catch { /* ignore */ }
       return
     }
@@ -419,6 +425,23 @@ export default function Account() {
                     {reschedMsg && <p className="msg-err mt-3">{reschedMsg}</p>}
                   </div>
                 )}
+              </div>
+            ))}
+          </div>
+
+          <h2 className="mt-8 font-bold text-slate-900">{lang === 'en' ? 'My Requests' : 'Meri Requests'}</h2>
+          {referrals.length === 0 && <p className="card mt-3 text-sm text-slate-500">{lang === 'en' ? 'No requests yet.' : 'Abhi koi request nahi hai.'}</p>}
+          <div className="mt-3 space-y-3">
+            {referrals.map(r => (
+              <div key={r.id} className="card flex flex-wrap items-center justify-between gap-3 !py-4">
+                <div>
+                  <p className="font-semibold text-slate-900">{r.doctor_name}</p>
+                  <p className="mt-1 text-sm text-slate-500">{r.preferred_date}{r.preferred_time ? ` · ${r.preferred_time}` : ''}</p>
+                  <p className="mt-1 text-xs text-slate-400">{r.fee_pkr ? `Rs. ${r.fee_pkr}` : '—'}</p>
+                </div>
+                <span className={r.status === 'confirmed' || r.status === 'completed' ? 'badge-green' : r.status === 'pending' ? 'badge-amber' : 'badge-slate'}>
+                  {r.status === 'pending' ? 'Pending' : r.status === 'confirmed' ? 'Confirmed' : r.status === 'completed' ? 'Completed' : r.status === 'cancelled' ? 'Cancelled' : r.status}
+                </span>
               </div>
             ))}
           </div>

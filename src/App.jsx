@@ -5,6 +5,7 @@ import { useAuth } from './lib/AuthContext'
 import { useLang } from './lib/i18n'
 import { useTheme } from './lib/theme'
 import { cartCount } from './lib/cart'
+import { useSiteSettings } from './lib/siteSettings'
 import Home from './pages/Home'
 import Book from './pages/Book'
 import Shop from './pages/Shop'
@@ -20,6 +21,10 @@ import OrderTracking from './pages/OrderTracking'
 import About from './pages/About'
 import Services from './pages/Services'
 import DoctorProfile from './pages/DoctorProfile'
+import Directory from './pages/Directory'
+import DirectoryDoctor from './pages/DirectoryDoctor'
+import AppointmentRequest from './pages/AppointmentRequest'
+import Faq from './pages/Faq'
 
 // Staff roles see the Dashboard link (their role dashboards live at /admin).
 // Patients never see it.
@@ -81,6 +86,7 @@ function Navbar() {
           <NavLink to="/" end className={linkCls}>{t('nav.home')}</NavLink>
           <NavLink to="/about" className={linkCls}>{t('nav.about')}</NavLink>
           <NavLink to="/services" className={linkCls}>{t('nav.services')}</NavLink>
+          <NavLink to="/directory" className={linkCls}>Doctors</NavLink>
           <NavLink to="/shop" className={linkCls}>{t('nav.shop')}</NavLink>
           <NavLink to="/blog" className={linkCls}>Blog</NavLink>
           <NavLink to="/cart" className={linkCls}>{t('shop.cart')}{cartN > 0 && <span className="ml-1.5 rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold text-white">{cartN}</span>}</NavLink>
@@ -127,6 +133,7 @@ function Navbar() {
                     <NavLink to="/" end onClick={closeMenu} className={mobileLinkCls}>{t('nav.home')}</NavLink>
                     <NavLink to="/about" onClick={closeMenu} className={mobileLinkCls}>{t('nav.about')}</NavLink>
                     <NavLink to="/services" onClick={closeMenu} className={mobileLinkCls}>{t('nav.services')}</NavLink>
+                    <NavLink to="/directory" onClick={closeMenu} className={mobileLinkCls}>Doctors</NavLink>
                     <NavLink to="/shop" onClick={closeMenu} className={mobileLinkCls}>{t('nav.shop')}</NavLink>
                     <NavLink to="/blog" onClick={closeMenu} className={mobileLinkCls}>Blog</NavLink>
                     <NavLink to="/cart" onClick={closeMenu} className={mobileLinkCls}>{t('shop.cart')}{cartN > 0 && <span className="ml-1.5 rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold text-white">{cartN}</span>}</NavLink>
@@ -193,12 +200,13 @@ function Navbar() {
 
 function Footer() {
   const { t } = useLang()
+  const s = useSiteSettings()
   return (
     <footer className="mt-16 border-t border-slate-200 bg-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 min-[480px]:grid-cols-3 sm:px-6">
         <div>
-          <p className="text-base font-bold text-slate-900">Sehat Clinic</p>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">{t('footer.about')}</p>
+          <p className="text-base font-bold text-slate-900">{s.clinic_name}</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">{s.footer_about}</p>
         </div>
         <div>
           <p className="text-sm font-semibold text-slate-900">{t('footer.quick')}</p>
@@ -208,15 +216,16 @@ function Footer() {
             <li><Link className="hover:text-teal-700" to="/book">{t('nav.book')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/shop">{t('shop.title')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/blog">Blog</Link></li>
+            <li><Link className="hover:text-teal-700" to="/faq">FAQ</Link></li>
             <li><Link className="hover:text-teal-700" to="/account">{t('nav.account')}</Link></li>
             <li><Link className="hover:text-teal-700" to="/login">{t('nav.login')} / Sign Up</Link></li>
           </ul>
         </div>
         <div>
           <p className="text-sm font-semibold text-slate-900">{t('footer.contact')}</p>
-          <p className="mt-3 text-sm text-slate-600">{t('footer.phone')}</p>
-          <p className="mt-1 text-sm text-slate-600">{t('footer.address')}</p>
-          <a href="https://wa.me/923001234567" target="_blank" rel="noreferrer" className="btn-primary mt-4 !bg-emerald-600 hover:!bg-emerald-700">
+          <p className="mt-3 text-sm text-slate-600"><a href={`tel:${s.phone}`} className="hover:text-teal-700">Phone: {s.phone}</a></p>
+          <p className="mt-1 text-sm text-slate-600">Address: {s.address}</p>
+          <a href={`https://wa.me/${s.whatsapp}`} target="_blank" rel="noreferrer" className="btn-primary mt-4 !bg-emerald-600 hover:!bg-emerald-700">
             {t('footer.whatsapp')}
           </a>
         </div>
@@ -239,11 +248,15 @@ export default function App() {
             <Route path="/about" element={<About />} />
             <Route path="/services" element={<Services />} />
             <Route path="/doctors/:id" element={<DoctorProfile />} />
+            <Route path="/directory" element={<Directory />} />
+            <Route path="/directory/:slug" element={<DirectoryDoctor />} />
+            <Route path="/appointment/:slug" element={<AppointmentRequest />} />
             <Route path="/book" element={<Book />} />
             <Route path="/shop" element={<Shop />} />
             <Route path="/shop/:slug" element={<ProductDetail />} />
             <Route path="/blog" element={<Blog />} />
             <Route path="/blog/:slug" element={<BlogPost />} />
+            <Route path="/faq" element={<Faq />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/order/:id" element={<OrderTracking />} />

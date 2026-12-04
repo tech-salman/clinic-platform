@@ -1,6 +1,7 @@
 // Admin control panel — full CRUD over the existing Supabase tables only.
 // Tables used: profiles, branches, doctors, slots, appointments, products,
-// orders, order_items, payments (+ audit_logs and stock_adjustments if they exist, best-effort only).
+// orders, order_items, payments, directory_doctors, referral_requests
+// (+ audit_logs and stock_adjustments if they exist, best-effort only).
 // NOTE: deleting a user here deletes ONLY the profile row. The Auth user
 // itself is NOT deleted from the browser — delete it in Supabase
 // Authentication > Users. Same for adding users: create the Auth user in
@@ -10,10 +11,12 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { useLang } from '../lib/i18n'
 import { openReceipt, openInvoice, openRecord } from '../lib/receiptTemplates'
+import { DIRECTORY_CITIES, DIRECTORY_SPECIALTIES } from '../data/directoryDoctors'
+import { DEFAULTS, SITE_SETTING_KEYS } from '../lib/siteSettings'
 
 const ROLES = ['patient', 'doctor', 'receptionist', 'store_manager', 'admin']
 const ORDER_STATUSES = ['pending_payment', 'paid', 'packed', 'shipped', 'delivered', 'cancelled']
-const TABS = ['dashboard', 'appointments', 'users', 'doctors', 'branches', 'slots', 'schedules', 'products', 'inventory', 'orders', 'payments', 'blog', 'records', 'invoices', 'notifications', 'settings', 'reports', 'audit', 'access']
+const TABS = ['dashboard', 'appointments', 'users', 'doctors', 'directory', 'branches', 'slots', 'schedules', 'products', 'inventory', 'orders', 'payments', 'blog', 'records', 'invoices', 'notifications', 'settings', 'reports', 'audit', 'access']
 
 // ---- Scoped role access (Step 24) ----
 // Effective tabs come from the role_permissions table (predefined
@@ -21,7 +24,8 @@ const TABS = ['dashboard', 'appointments', 'users', 'doctors', 'branches', 'slot
 // user_tab_overrides rows. If those tables are missing/unreadable
 // (SQL_STEP24.sql not run yet), ROLE_TABS below is the fallback,
 // so nothing breaks. Admin always sees all tabs, including
-// 'access' (Role Access) — that tab itself is never grantable.
+// 'access' (Role Access) and 'directory' — those two tabs are
+// admin-only and are never grantable to another role.
 // Data is also scoped client-side to match the RLS policies:
 // doctor = only their own doctor row (doctors.profile_id = user.id),
 // receptionist / store_manager = only their branch (NULL = all).
@@ -29,7 +33,7 @@ const EDITABLE_ROLES = ['doctor', 'receptionist', 'store_manager']
 const ROLE_LABELS = { doctor: 'Doctor', receptionist: 'Receptionist', store_manager: 'Store Manager' }
 
 // ---- Role-based access (Step 23) ----
-// Admin keeps full access (all 18 tabs, full manage). Each staff role
+// Admin keeps full access (all 20 tabs, full manage). Each staff role
 // sees only its own tabs at /admin; patients still get access denied.
 // RLS in SQL_ROLE_ACCESS.sql enforces the same limits in the database,
 // so hiding a tab is never the only protection.
@@ -137,6 +141,9 @@ export default function Admin() {
   const [records, setRecords] = useState([])
   const [invoices, setInvoices] = useState([])
   const [notifications, setNotifications] = useState([])
+  // Step 9: SEO directory — admin-controlled listing + referral requests.
+  const [dirDoctors, setDirDoctors] = useState([])
+  const [referrals, setReferrals] = useState([])
   // Step 24: effective tab permissions (role_permissions + own overrides).
   const [permRows, setPermRows] = useState([])
   const [overrides, setOverrides] = useState([])
@@ -158,7 +165,7 @@ export default function Admin() {
   function showMsg(text, err = false) { setMsg(text); setIsErr(err) }
 
   async function loadAll() {
-    const [a, o, p, u, d, b, s, sch, pr, oi, bl, rec, inv, notif] = await Promise.all([
+    const [a, o, p, u, d, b, s, sch, pr, oi, bl, rec, inv, notif, dd, rr] = await Promise.all([
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*').order('created_at', { ascending: false }),
       supabase.from('payments').select('*').order('created_at', { ascending: false }),
@@ -173,6 +180,8 @@ export default function Admin() {
       supabase.from('patient_records').select('*').order('created_at', { ascending: false }),
       supabase.from('invoices').select('*').order('created_at', { ascending: false }),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }),
+      supabase.from('directory_doctors').select('*').order('city').order('name'),
+      supabase.from('referral_requests').select('*').order('created_at', { ascending: false }),
     ])
     if (a.data) setAppts(a.data)
     if (o.data) setOrders(o.data)
@@ -188,6 +197,8 @@ export default function Admin() {
     if (rec.data) setRecords(rec.data)
     if (inv.data) setInvoices(inv.data)
     if (notif.data) setNotifications(notif.data)
+    if (dd.data) setDirDoctors(dd.data)
+    if (rr.data) setReferrals(rr.data)
   }
 
   // Step 24: load the effective tab permissions for this user.
@@ -236,7 +247,7 @@ export default function Admin() {
     if (role === 'admin') return TABS
     if (!permsLoaded) return ROLE_TABS[role] || []
     return TABS.filter(tb => {
-      if (tb === 'access') return false // Role Access stays admin-only
+      if (tb === 'access' || tb === 'directory') return false // Role Access + Directory stay admin-only
       const row = permRows.find(p => p.role === role && p.tab === tb)
       const base = row ? row.allowed : (ROLE_TABS[role] || []).includes(tb)
       const ov = overrides.find(o => o.tab === tb)
@@ -739,6 +750,7 @@ export default function Admin() {
       {tab === 'appointments' && <AppointmentsTab appts={scopedAppts} users={users} doctors={doctors} branches={branches} onStatus={updateApptStatus} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canManage={isAdmin || role === 'receptionist'} lockBranchId={role === 'receptionist' ? (myBranchId || '') : ''} />}
       {tab === 'users' && <UsersTab users={users} onRole={changeRole} onDelete={(id) => deleteRow('profiles', id, 'User')} canManage={isAdmin} onOpen={(id) => setDetail({ kind: 'user', id })} />}
       {tab === 'doctors' && <DoctorsTab doctors={doctors} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canManage={isAdmin} />}
+      {tab === 'directory' && isAdmin && <DirectoryTab dirDoctors={dirDoctors} referrals={referrals} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} />}
       {tab === 'branches' && <BranchesTab branches={branches} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canManage={isAdmin} />}
       {tab === 'slots' && <SlotsTab slots={scopedSlots} doctors={doctors} branches={branches} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canManage={isAdmin} />}
       {tab === 'schedules' && <SchedulesTab schedules={scopedSchedules} doctors={doctors} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canManage={isAdmin} />}
@@ -750,7 +762,7 @@ export default function Admin() {
       {tab === 'records' && <RecordsTab records={scopedRecords} users={users} doctors={doctors} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} canDelete={isAdmin} lockDoctorId={role === 'doctor' ? (myDoctorId || '') : ''} onOpen={(id) => setDetail({ kind: 'record', id })} />}
       {tab === 'invoices' && <InvoicesTab invoices={invoices} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} />}
       {tab === 'notifications' && <NotificationsTab notifications={notifications} users={users} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} />}
-      {tab === 'settings' && <SettingsTab />}
+      {tab === 'settings' && <SettingsTab logAudit={logAudit} showMsg={showMsg} />}
       {tab === 'reports' && <ReportsTab appts={scopedAppts} orders={scopedOrders} users={users} doctors={doctors} />}
       {tab === 'audit' && <AuditLogTab />}
       {tab === 'access' && isAdmin && <AccessTab users={users} doctors={doctors} branches={branches} onDone={loadAll} logAudit={logAudit} showMsg={showMsg} onPermsChanged={loadPermissions} />}
@@ -1258,6 +1270,174 @@ function DoctorsTab({ doctors, onDone, logAudit, showMsg, canManage = true }) {
               <button onClick={() => setForm({ id: d.id, name: d.name || '', specialties: d.specialties || '', bio: d.bio || '' })} className="btn-outline !px-3 !py-1.5 !text-xs">Edit</button>
               <button onClick={() => del(d.id)} className="btn-danger !px-3 !py-1.5 !text-xs">Delete</button>
             </span>)}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+
+/* ---------- Directory (Step 9) ---------- */
+// Admin only: directory_doctors CRUD (no delete — a doctor is deactivated,
+// never removed, so old referral requests keep their doctor) + the
+// referral_requests list with status updates.
+function directorySlug(name, city) {
+  // Same slug rules as the static data file (Step 2): strip leading titles,
+  // lowercase, non-alphanumerics to hyphens, collapse repeats, prefix dr-.
+  // NOTE: a few seeded slugs kept Brig./Asst./(R) in the name; new slugs
+  // follow the brief strip list (Dr/Prof/Lt Col/Brig/Assoc/Assist/(R)).
+  let s = (name || '').trim()
+  let prev = ''
+  while (prev !== s) {
+    prev = s
+    s = s.replace(/^(dr\.?|prof\.?|lt\.?\s*col\.?|brig\.?|assoc\.?|assist\.?|asst\.?|\(r\))\s*/i, '')
+  }
+  const slugify = (x) => (x || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  const nameSlug = slugify(s) || 'doctor'
+  const citySlug = slugify(city)
+  return 'dr-' + nameSlug + (citySlug ? '-' + citySlug : '')
+}
+
+function DirectoryTab({ dirDoctors, referrals, onDone, logAudit, showMsg }) {
+  const emptyForm = { id: '', name: '', specialty: '', qualifications: '', hospital: '', city: '', experience_years: '', fee_pkr: '', timing: '', source_url: '' }
+  const [form, setForm] = useState(emptyForm)
+  // Live slug preview for a new doctor (editing keeps the existing slug —
+  // changing it would break the /directory/:slug link, sitemap and llms.txt).
+  const previewSlug = form.id ? '' : (form.name.trim() && form.city ? directorySlug(form.name, form.city) : '')
+  const REFERRAL_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled']
+  const refBadge = (s) => (s === 'confirmed' || s === 'completed') ? 'badge-green' : s === 'pending' ? 'badge-amber' : 'badge-slate'
+
+  function uniqueSlug(base, excludeId) {
+    const taken = new Set((dirDoctors || []).filter(d => d.id !== excludeId).map(d => d.slug))
+    if (!taken.has(base)) return base
+    let n = 2
+    while (taken.has(base + '-' + n)) n++
+    return base + '-' + n
+  }
+
+  async function save(e) {
+    e.preventDefault()
+    const payload = {
+      name: form.name.trim(),
+      specialty: form.specialty,
+      qualifications: form.qualifications.trim() || null,
+      hospital: form.hospital.trim() || null,
+      city: form.city,
+      experience_years: form.experience_years === '' ? null : Number(form.experience_years),
+      fee_pkr: form.fee_pkr === '' ? null : Number(form.fee_pkr),
+      timing: form.timing.trim() || null,
+      source_url: form.source_url.trim() || null,
+    }
+    if (form.id) {
+      const { error } = await supabase.from('directory_doctors').update(payload).eq('id', form.id)
+      if (error) { showMsg(error.message, true); return }
+      await logAudit('update_directory_doctor', 'directory_doctors', form.id)
+    } else {
+      const slug = uniqueSlug(directorySlug(form.name, form.city), null)
+      const { data, error } = await supabase.from('directory_doctors').insert({ ...payload, slug, is_active: true }).select().single()
+      if (error) { showMsg(error.message, true); return }
+      await logAudit('create_directory_doctor', 'directory_doctors', data.id)
+    }
+    setForm(emptyForm)
+    showMsg('Directory doctor saved')
+    onDone()
+  }
+
+  async function toggleActive(d) {
+    const { error } = await supabase.from('directory_doctors').update({ is_active: !d.is_active }).eq('id', d.id)
+    if (error) { showMsg(error.message, true); return }
+    await logAudit(d.is_active ? 'deactivate_directory_doctor' : 'activate_directory_doctor', 'directory_doctors', d.id)
+    showMsg(d.is_active ? 'Doctor deactivated — hidden from the directory' : 'Doctor activated')
+    onDone()
+  }
+
+  async function updateReferralStatus(r, status) {
+    const { error } = await supabase.from('referral_requests').update({ status }).eq('id', r.id)
+    if (error) { showMsg(error.message, true); return }
+    await logAudit('update_referral:' + status, 'referral_requests', r.id)
+    showMsg('Referral request ' + status)
+    onDone()
+  }
+
+  const editDoctor = (d) => setForm({
+    id: d.id, name: d.name || '', specialty: d.specialty || '', qualifications: d.qualifications || '',
+    hospital: d.hospital || '', city: d.city || '', experience_years: d.experience_years ?? '',
+    fee_pkr: d.fee_pkr ?? '', timing: d.timing || '', source_url: d.source_url || '',
+  })
+
+  return (
+    <div className="mt-6 space-y-6">
+      {/* Directory doctors — add / edit */}
+      <form onSubmit={save} className="card space-y-3">
+        <h2 className="font-bold text-slate-900">{form.id ? 'Edit directory doctor' : 'Add directory doctor'}</h2>
+        {form.id && <p className="text-sm text-slate-500">Slug: <span className="font-mono text-xs">{(dirDoctors || []).find(d => d.id === form.id)?.slug || ''}</span> (does not change when editing)</p>}
+        {previewSlug && <p className="text-sm text-slate-500">Slug: <span className="font-mono text-xs">{previewSlug}</span></p>}
+        <div className="grid gap-3 min-[480px]:grid-cols-2">
+          <div><label className="label">Name</label>
+            <input className="input" placeholder="Name, e.g. Dr. Ayesha Khan" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required /></div>
+          <div><label className="label">Specialty</label>
+            <select className="input" value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} required>
+              <option value="">Select specialty</option>
+              {DIRECTORY_SPECIALTIES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select></div>
+          <div><label className="label">Qualifications</label>
+            <input className="input" placeholder="MBBS, FCPS" value={form.qualifications} onChange={e => setForm({ ...form, qualifications: e.target.value })} /></div>
+          <div><label className="label">Hospital</label>
+            <input className="input" placeholder="Hospital / clinic name" value={form.hospital} onChange={e => setForm({ ...form, hospital: e.target.value })} /></div>
+          <div><label className="label">City</label>
+            <select className="input" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} required>
+              <option value="">Select city</option>
+              {DIRECTORY_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select></div>
+          <div><label className="label">Experience (years)</label>
+            <input type="number" min="0" className="input" placeholder="e.g. 12" value={form.experience_years} onChange={e => setForm({ ...form, experience_years: e.target.value })} /></div>
+          <div><label className="label">Fee (Rs.)</label>
+            <input type="number" min="0" className="input" placeholder="e.g. 2000" value={form.fee_pkr} onChange={e => setForm({ ...form, fee_pkr: e.target.value })} /></div>
+          <div><label className="label">Timing</label>
+            <input className="input" placeholder="e.g. Mon–Sat 05:00 PM – 09:00 PM" value={form.timing} onChange={e => setForm({ ...form, timing: e.target.value })} /></div>
+        </div>
+        <div><label className="label">Source URL</label>
+          <input className="input" placeholder="Marham / oladoc profile link" value={form.source_url} onChange={e => setForm({ ...form, source_url: e.target.value })} /></div>
+        <div className="flex gap-2">
+          <button className="btn-primary">{form.id ? 'Save changes' : 'Add doctor'}</button>
+          {form.id && <button type="button" className="btn-outline" onClick={() => setForm(emptyForm)}>Cancel</button>}
+        </div>
+      </form>
+
+      {/* Directory doctors — list */}
+      <div className="card !p-0 overflow-hidden">
+        <h2 className="px-5 pt-4 font-bold text-slate-900">Directory doctors ({(dirDoctors || []).length})</h2>
+        {(dirDoctors || []).length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No directory doctors yet.</p>}
+        {(dirDoctors || []).map(d => (
+          <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 text-sm last:border-0">
+            <span className="text-slate-700">{d.name} · {d.specialty} · {d.hospital || ''} · {d.city} · {d.fee_pkr ? 'Rs. ' + d.fee_pkr : '—'}</span>
+            <span className="flex items-center gap-2">
+              <span className={d.is_active ? 'badge-green' : 'badge-slate'}>{d.is_active ? 'Active' : 'Inactive'}</span>
+              <button onClick={() => editDoctor(d)} className="btn-outline !px-3 !py-1.5 !text-xs">Edit</button>
+              <button onClick={() => toggleActive(d)} className="btn-outline !px-3 !py-1.5 !text-xs">{d.is_active ? 'Deactivate' : 'Activate'}</button>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Referral requests */}
+      <div className="card !p-0 overflow-hidden">
+        <h2 className="px-5 pt-4 font-bold text-slate-900">Referral requests ({(referrals || []).length})</h2>
+        {(referrals || []).length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No referral requests yet.</p>}
+        {(referrals || []).map(r => (
+          <div key={r.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-700">{r.patient_name || '—'}{r.patient_phone ? ' · ' + r.patient_phone : ''} → {r.doctor_name}</span>
+              <span className="flex items-center gap-2">
+                <span className={refBadge(r.status)}>{formatStatus(r.status)}</span>
+                <select className="input !w-auto !py-1 !px-2 !text-xs" value={r.status} onChange={e => updateReferralStatus(r, e.target.value)}>
+                  {REFERRAL_STATUSES.map(s => <option key={s} value={s}>{formatStatus(s)}</option>)}
+                </select>
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">{r.preferred_date || '—'}{r.preferred_time ? ' · ' + r.preferred_time : ''}{r.fee_pkr ? ' · Rs. ' + r.fee_pkr : ''} · {(r.created_at || '').slice(0, 10)}</p>
+            {r.notes && <p className="mt-1 text-sm text-slate-600">{r.notes}</p>}
           </div>
         ))}
       </div>
@@ -1791,7 +1971,29 @@ function NotificationsTab({ notifications, users, onDone, logAudit, showMsg }) {
 }
 
 /* ---------- Settings (local only, until the client supplies final details) ---------- */
-function SettingsTab() {
+// Step 10b — Website Content (site_settings table) sits on top of the
+// older browser-only clinic settings below; that form is unchanged.
+// The Website Content card is the Supabase-backed editor: contact
+// details + page sentences, English + Roman Urdu, saved with one
+// button. Custom keys can be added without any code change.
+const WEB_FIELD_GROUPS = [
+  { title: 'Contact', fields: [
+    { key: 'clinic_name', label: 'Clinic name', neutral: true },
+    { key: 'phone', label: 'Phone', neutral: true },
+    { key: 'whatsapp', label: 'WhatsApp number (digits only, without +)', neutral: true },
+    { key: 'email', label: 'Email', neutral: true },
+    { key: 'address', label: 'Address', neutral: true, long: true },
+  ] },
+  { title: 'Page text', fields: [
+    { key: 'hero_title', label: 'Hero title' },
+    { key: 'hero_subtitle', label: 'Hero subtitle', long: true },
+    { key: 'footer_about', label: 'Footer about', long: true },
+    { key: 'referral_note', label: 'Referral note', long: true },
+  ] },
+]
+const ALL_WEB_FIELDS = WEB_FIELD_GROUPS.flatMap(g => g.fields)
+
+function SettingsTab({ logAudit, showMsg }) {
   const [form, setForm] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('clinic-settings') || '{}')
@@ -1809,8 +2011,146 @@ function SettingsTab() {
     try { localStorage.setItem('clinic-settings', JSON.stringify(v)) } catch { /* ignore */ }
     setSaved(true)
   }
+
+  // Step 10b — website content from the site_settings table. Values
+  // load on tab open; a missing row falls back to the lib DEFAULTS
+  // for display, and the save below writes every row, so the table
+  // is complete after the first save.
+  const [web, setWeb] = useState(null)
+  const [webLoaded, setWebLoaded] = useState(false)
+  const [webBusy, setWebBusy] = useState(false)
+  const [customKey, setCustomKey] = useState('')
+  const [customEn, setCustomEn] = useState('')
+  const [customRu, setCustomRu] = useState('')
+  const [customKeys, setCustomKeys] = useState([])
+
+  async function loadWeb() {
+    const { data, error } = await supabase.from('site_settings').select('key,value,value_ru')
+    if (error) {
+      if (showMsg) showMsg('Website content load nahi hua: ' + error.message + ' — pehle SQL_STEP10B.sql run karo.', true)
+      setWebLoaded(true)
+      return
+    }
+    const map = {}
+    const extra = []
+    for (const r of data || []) {
+      map[r.key] = { value: r.value || '', value_ru: r.value_ru || '' }
+      if (!SITE_SETTING_KEYS.includes(r.key)) extra.push(r.key)
+    }
+    setWeb(map)
+    setCustomKeys(extra)
+    setWebLoaded(true)
+  }
+
+  useEffect(() => { loadWeb() }, [])
+
+  function setWebField(key, field, val) {
+    setWeb(prev => {
+      const cur = (prev && prev[key]) || { value: DEFAULTS.en[key] ?? '', value_ru: DEFAULTS.ru[key] ?? '' }
+      return { ...prev, [key]: { ...cur, [field]: val } }
+    })
+  }
+
+  async function saveWeb(e) {
+    e.preventDefault()
+    if (webBusy) return
+    setWebBusy(true)
+    const rows = ALL_WEB_FIELDS.map(f => ({
+      key: f.key,
+      value: ((web && web[f.key] && web[f.key].value) ?? DEFAULTS.en[f.key] ?? ''),
+      value_ru: f.neutral ? '' : ((web && web[f.key] && web[f.key].value_ru) ?? DEFAULTS.ru[f.key] ?? ''),
+      updated_at: new Date().toISOString(),
+    }))
+    const { error } = await supabase.from('site_settings').upsert(rows, { onConflict: 'key' })
+    setWebBusy(false)
+    if (error) { if (showMsg) showMsg(error.message, true); return }
+    if (logAudit) await logAudit('update_site_settings', 'site_settings', 'all')
+    if (showMsg) showMsg('Website content saved — site par nayi values dikhne lagengi')
+  }
+
+  async function addCustom(e) {
+    e.preventDefault()
+    const key = customKey.trim().toLowerCase().replace(/\s+/g, '_')
+    if (!key) { if (showMsg) showMsg('Setting key likho', true); return }
+    if (!/^[a-z0-9_]+$/.test(key)) { if (showMsg) showMsg('Key mein sirf a-z, 0-9 aur _ allowed hain', true); return }
+    if (SITE_SETTING_KEYS.includes(key) || customKeys.includes(key)) { if (showMsg) showMsg('Ye key pehle se maujood hai — upar wali list mein edit karo', true); return }
+    const { error } = await supabase.from('site_settings').upsert(
+      { key, value: customEn, value_ru: customRu, updated_at: new Date().toISOString() },
+      { onConflict: 'key' })
+    if (error) { if (showMsg) showMsg(error.message, true); return }
+    if (logAudit) await logAudit('update_site_settings', 'site_settings', key)
+    setWeb(prev => ({ ...prev, [key]: { value: customEn, value_ru: customRu } }))
+    setCustomKeys(prev => [...prev, key])
+    setCustomKey('')
+    setCustomEn('')
+    setCustomRu('')
+    if (showMsg) showMsg('Custom setting "' + key + '" saved')
+  }
+
+  function webField(f) {
+    const cur = (web && web[f.key]) || {}
+    const enVal = cur.value ?? DEFAULTS.en[f.key] ?? ''
+    const ruVal = cur.value_ru ?? DEFAULTS.ru[f.key] ?? ''
+    return (
+      <div key={f.key}>
+        <label className="label">{f.label} — English</label>
+        {f.long
+          ? <textarea className="input" rows={3} value={enVal} onChange={e => setWebField(f.key, 'value', e.target.value)} />
+          : <input className="input" value={enVal} onChange={e => setWebField(f.key, 'value', e.target.value)} />}
+        {f.neutral
+          ? <p className="mt-1 text-xs text-slate-500">Same in both languages — no Roman Urdu version needed.</p>
+          : (
+            <div className="mt-3">
+              <label className="label">{f.label} — Roman Urdu</label>
+              {f.long
+                ? <textarea className="input" rows={3} value={ruVal} onChange={e => setWebField(f.key, 'value_ru', e.target.value)} />
+                : <input className="input" value={ruVal} onChange={e => setWebField(f.key, 'value_ru', e.target.value)} />}
+            </div>
+          )}
+      </div>
+    )
+  }
+
   return (
-    <div className="mt-6">
+    <div className="mt-6 space-y-6">
+      {/* Step 10b — Website Content */}
+      <div className="card space-y-4">
+        <h2 className="font-bold text-slate-900">Website Content</h2>
+        <p className="text-sm text-slate-500">Ye details site par dikhti hain (footer, home page hero, referral note). Yahan badlo — save karte hi poori site par nayi value aa jayegi. Khali chorne par purani value rehti hai.</p>
+        {!webLoaded && <p className="text-sm text-slate-500">Loading...</p>}
+        {webLoaded && (
+          <form onSubmit={saveWeb} className="space-y-5">
+            {WEB_FIELD_GROUPS.map(g => (
+              <div key={g.title} className="space-y-3">
+                <h3 className="font-bold text-slate-900">{g.title}</h3>
+                {g.fields.map(webField)}
+              </div>
+            ))}
+            <button className="btn-primary" disabled={webBusy}>{webBusy ? 'Saving...' : 'Save website content'}</button>
+          </form>
+        )}
+        {customKeys.length > 0 && (
+          <div>
+            <h3 className="font-bold text-slate-900">Custom settings</h3>
+            {customKeys.map(k => (
+              <p key={k} className="mt-1 text-sm text-slate-600">
+                <span className="font-mono text-xs">{k}</span>{' — '}{((web && web[k] && web[k].value) || '')}
+              </p>
+            ))}
+          </div>
+        )}
+        <form onSubmit={addCustom} className="space-y-3 border-t border-slate-100 pt-4">
+          <h3 className="font-bold text-slate-900">Add custom setting</h3>
+          <p className="text-sm text-slate-500">Koi bhi nayi key add karo — code change ke baghair. Key mein sirf chhote harf, number aur _ use karo.</p>
+          <div><label className="label">Key</label>
+            <input className="input" placeholder="e.g. clinic_hours" value={customKey} onChange={e => setCustomKey(e.target.value)} /></div>
+          <div><label className="label">Value — English</label>
+            <input className="input" value={customEn} onChange={e => setCustomEn(e.target.value)} /></div>
+          <div><label className="label">Value — Roman Urdu</label>
+            <input className="input" value={customRu} onChange={e => setCustomRu(e.target.value)} /></div>
+          <button className="btn-primary">Add custom setting</button>
+        </form>
+      </div>
       <form onSubmit={save} className="card space-y-3">
         <h2 className="font-bold text-slate-900">Clinic settings</h2>
         <p className="text-sm text-slate-500">These details are saved in this browser. They will be shown on the site once the final information is supplied.</p>
@@ -2164,7 +2504,7 @@ function InventoryTab({ products, user, onDone, logAudit, showMsg }) {
 //    doctor sees no appointments at all.
 // 4. Per-user tab override — Allow/Block one tab for one user;
 //    it beats the role default.
-const ACCESS_TABS = TABS.filter(tb => tb !== 'access')
+const ACCESS_TABS = TABS.filter(tb => tb !== 'access' && tb !== 'directory')
 
 function AccessTab({ users, doctors, branches, onDone, logAudit, showMsg, onPermsChanged }) {
   const [permRole, setPermRole] = useState('doctor')
@@ -2280,7 +2620,7 @@ function AccessTab({ users, doctors, branches, onDone, logAudit, showMsg, onPerm
     <div className="mt-6 space-y-6">
       <p className="card text-sm text-slate-500">
         Admin always has full access — these settings only change what doctor, receptionist and store manager see.
-        Changes apply when the user reloads /admin. The Role Access tab itself can never be given to another role.
+        Changes apply when the user reloads /admin. The Role Access and Directory tabs can never be given to another role.
       </p>
 
       {/* 1. Role permissions */}
